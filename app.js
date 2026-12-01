@@ -1176,6 +1176,7 @@
         }))) : h('p', { class: 'note', text: 'No requests yet.' }));
   }
   // D-61: the standing warning for Aira and the Super Admin: duplicate people that still need a decision, and results the client has not accepted
+  function loadWarnings() { return api('GET', '/ui/api/warnings').then(function (x) { state.warnDup = x && Number.isInteger(x.duplicates) ? x.duplicates : 0; state.warnAcc = x && Number.isInteger(x.not_accepted) ? x.not_accepted : 0; }).catch(function () {}); }
   function warnBar() {
     var u = state.user; if (!u || !(u.role === 'facilitator' || u.role === 'approver') || limited()) return null;
     var d = state.warnDup || 0; var a = state.warnAcc || 0; if (!d && !a) return null;
@@ -1189,7 +1190,7 @@
     var msg = h('p', { class: 'note', role: 'status' });
     function dubai(t) { return t ? new Date(Date.parse(t) + 4 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' Dubai' : ''; }
     function failed(x) { msg.textContent = x && x.code === 'reason_required' ? 'Please choose the company that keeps the client.' : 'It could not be saved. Please try again.'; }
-    function again() { return refreshTab().then(function () { if (typeof render === 'function') render(); }); }
+    function again() { return refreshTab().then(loadWarnings).then(function () { if (typeof render === 'function') render(); }); }
     function side(s) { return h('td', null, companyBadge(s.company), ' ' + (s.owner || 'no owner on record'), h('div', { class: 'note', text: (s.kind === 'paid' ? 'Paid client' : s.status || '') + (s.date ? ', ' + s.date : '') + (s.at ? ' ' + new Date(Date.parse(s.at) + 4 * 3600000).toISOString().slice(11, 16) : '') })); }
     function decideCell(r) {
       if (r.decision) return h('td', { text: (r.decision === 'resolved' ? 'Decided: ' + (r.company_kept || '') + ' keeps the client' : 'Decided: not the same person') + (r.note ? '. ' + r.note : '') });
@@ -1215,11 +1216,11 @@
     function who(w) { return w.advisor_label || (w.advisor_ref ? 'Staff ' + String(w.advisor_ref).slice(0, 8) : 'No advisor or counselor on record'); }
     function followCell(w) {
       var note = h('input', { type: 'text', maxlength: '300', placeholder: 'What was done (optional)', 'aria-label': 'Note' });
-      return h('td', null, h('div', null, note), h('button', { class: 'btn secondary', type: 'button', text: 'Followed up', onclick: function () { api('POST', '/ui/api/acceptance/followup', { key: w.key, note: note.value || undefined }).then(function () { return refreshTab(); }).then(function () { if (typeof render === 'function') render(); }).catch(function () { msg.textContent = 'It could not be saved. Please try again.'; }); } }));
+      return h('td', null, h('div', null, note), h('button', { class: 'btn secondary', type: 'button', text: 'Followed up', onclick: function () { api('POST', '/ui/api/acceptance/followup', { key: w.key, note: note.value || undefined }).then(function () { return refreshTab(); }).then(loadWarnings).then(function () { if (typeof render === 'function') render(); }).catch(function () { msg.textContent = 'It could not be saved. Please try again.'; }); } }));
     }
     var warnings = Array.isArray(data.warnings) ? data.warnings : [];
     return h('div', { class: 'card' }, h('h2', { text: 'Results not accepted' }),
-      h('p', { class: 'note', text: 'Of the results sent in the last ' + days + ' days: how many clients accepted, rejected, or have not answered. The warning list below holds clients who rejected, and clients who have not answered after ' + (data.ignore_after_days || 7) + ' days. It stays until the client answers or you mark it followed up.' }),
+      h('p', { class: 'note', text: 'Of the results sent in the last ' + days + ' days: how many clients accepted, rejected, or have not answered. The warning list below holds clients who rejected, and clients who have not answered after ' + (data.ignore_after_days || 7) + ' days. It stays until the client answers or you mark it followed up. The red bar at the top of every screen counts only the last 30 days.' }),
       h('div', null, [30, 90, 365].map(function (n) { return h('button', { class: 'btn' + (days === n ? '' : ' secondary'), type: 'button', text: 'Last ' + n + ' days', onclick: function () { state.accDays = n; refreshTab().then(function () { if (typeof render === 'function') render(); }); } }); })),
       h('table', null, h('thead', null, h('tr', null, ['', 'Results sent', 'Accepted', 'Rejected', 'No answer yet', 'Accepting, of those who answered'].map(function (x) { return h('th', { text: x }); }))),
         h('tbody', null, row('All', c), ['RGOS', 'RGAB'].filter(function (k) { return data.by_company && data.by_company[k]; }).map(function (k) { return row(k, data.by_company[k]); }))), msg,
@@ -1991,7 +1992,7 @@
     if (t === 'availability') { jobs.push(api('GET', '/ui/api/schedule').then(function (x) { state.tabData.schedule = x; }).catch(function () {})); jobs.push(api('GET', '/ui/api/extra-availability?from=' + rng).then(function (x) { state.tabData.extra = x; }).catch(function () {})); jobs.push(api('GET', '/ui/api/availability?from=' + rng).then(function (a) { state.tabData.avail = a; })); jobs.push(api('GET', '/ui/api/profiles').then(function (p) { state.tabData.profiles = p; })); }
     if (t === 'tutorials') jobs.push(fetch('videos/manifest.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { state.tabData.videos = m; }).catch(function () { state.tabData.videos = null; }));
     if (t === 'duplicates') jobs.push(api('GET', '/ui/api/duplicates').then(function (x) { state.tabData.duplicates = x; state.warnDup = x && Number.isInteger(x.open) ? x.open : 0; }).catch(function () { state.tabData.duplicates = { items: [], open: 0 }; state.error = 'The duplicate people list could not be loaded.'; }));
-    if (t === 'acceptance') jobs.push(api('GET', '/ui/api/acceptance?days=' + (state.accDays || 90)).then(function (x) { state.tabData.acceptance = x; state.warnAcc = x && Number.isInteger(x.warning_count) ? (state.accDays && state.accDays !== 90 ? state.warnAcc : x.warning_count) : 0; }).catch(function () { state.tabData.acceptance = { counts: {}, by_company: {}, warnings: [] }; state.error = 'The results overview could not be loaded.'; }));
+    if (t === 'acceptance') jobs.push(api('GET', '/ui/api/acceptance?days=' + (state.accDays || 90)).then(function (x) { state.tabData.acceptance = x; }).catch(function () { state.tabData.acceptance = { counts: {}, by_company: {}, warnings: [] }; state.error = 'The results overview could not be loaded.'; }));
     if (t === 'exceptions') jobs.push(api('GET', '/ui/api/exceptions').then(function (x) { state.tabData.exceptions = x; state.exceptionsPending = x && Number.isInteger(x.pending) ? x.pending : 0; }).catch(function () { state.tabData.exceptions = { items: [], pending: 0 }; state.error = 'The client exceptions list could not be loaded.'; }));
     if (t === 'conflicts') jobs.push(api('GET', '/ui/api/presence-conflicts').then(function (x) { state.tabData.conflicts = x; state.conflictsUnread = 0; api('POST', '/ui/api/presence-conflicts/seen', {}).catch(function () {}); }).catch(function () { state.tabData.conflicts = []; state.error = 'The client conflicts list could not be loaded.'; }));
     if (t === 'links') jobs.push(api('GET', '/ui/api/links').then(function (l) { state.tabData.links = l; }));
