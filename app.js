@@ -1231,6 +1231,112 @@
           return h('tr', null, h('td', null, companyBadge(w.company)), h('td', { text: who(w) }), h('td', { text: dateOf(w.released_at) }), h('td', { text: w.state === 'rejected' ? 'Rejected the result' : 'No answer for ' + waited + ' days' }), followCell(w));
         }))) : h('p', { class: 'note', text: 'No warnings: every client who answered accepted, and nobody is overdue.' }));
   }
+  // D-63: the interview report (Aira, the Super Admin and the management view): a total, then each company; per period, per advisor, per position; with filters
+  function repPreset(name) {
+    var t = todayDubai(); var dow = new Date(t + 'T00:00:00Z').getUTCDay(); var first = t.slice(0, 8) + '01'; var o = { preset: name, from: first, to: t, group: 'week', company: '', advisor: '', position: '', country: '' };
+    if (name === 'today') { o.from = t; o.group = 'day'; }
+    else if (name === 'week') { o.from = addDays(t, -((dow + 6) % 7)); o.group = 'day'; }
+    else if (name === 'lastmonth') { var lastDay = addDays(first, -1); o.from = lastDay.slice(0, 8) + '01'; o.to = lastDay; }
+    else if (name === '30') { o.from = addDays(t, -29); }
+    else if (name === 'year') { o.from = t.slice(0, 5) + '01-01'; o.group = 'month'; }
+    return o;
+  }
+  function interviewReportTab() {
+    var f = state.rep = state.rep || repPreset('month'); var data = state.tabData.interviews; var msg = h('p', { class: 'note', role: 'status' });
+    function pct(a, b) { return b > 0 ? Math.round(1000 * a / b) / 10 + '%' : 'N/A'; }
+    function go(patch) { state.rep = Object.assign({}, f, patch); state.repClients = null; refreshTab(); }
+    function period(p) { return f.group === 'week' ? 'Week of ' + p : f.group === 'month' ? p.slice(0, 7) : p; }
+    function sel(label, value, options, onchange) { var s = h('select', { 'aria-label': label }); options.forEach(function (o) { s.appendChild(h('option', { value: o[0], text: o[1] })); }); s.value = value; s.addEventListener('change', function () { onchange(s.value); }); return s; }
+    var presets = [['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['lastmonth', 'Last month'], ['30', 'Last 30 days'], ['year', 'This year']];
+    var opts = (data && data.options) || { advisors: [], positions: [], countries: [] };
+    var seen = {}; var advisors = opts.advisors.filter(function (a) { if (f.company && a.company !== f.company) return false; if (seen[a.advisor]) return false; seen[a.advisor] = true; return true; });
+    var fromIn = h('input', { type: 'date', value: f.from, 'aria-label': 'From' }); fromIn.addEventListener('change', function () { if (fromIn.value) go({ from: fromIn.value, preset: 'custom' }); });
+    var toIn = h('input', { type: 'date', value: f.to, 'aria-label': 'To' }); toIn.addEventListener('change', function () { if (toIn.value) go({ to: toIn.value, preset: 'custom' }); });
+    var filters = h('div', { class: 'card' },
+      h('div', null, presets.map(function (p) { return h('button', { class: 'btn' + (f.preset === p[0] ? '' : ' secondary'), type: 'button', text: p[1], onclick: function () { state.rep = Object.assign(repPreset(p[0]), { company: f.company, advisor: f.advisor, position: f.position, country: f.country }); state.repClients = null; refreshTab(); } }); })),
+      h('div', null, h('label', { text: 'From ' }), fromIn, ' ', h('label', { text: 'To ' }), toIn, ' ',
+        h('label', { text: 'Show by ' }), sel('Show by', f.group, [['day', 'Day'], ['week', 'Week'], ['month', 'Month']], function (v) { go({ group: v }); }), ' ',
+        h('label', { text: 'Company ' }), sel('Company', f.company, [['', 'Both companies'], ['RGOS', 'RGOS'], ['RGAB', 'RGAB']], function (v) { go({ company: v, advisor: '' }); }), ' ',
+        h('label', { text: 'Advisor or counselor ' }), sel('Advisor or counselor', f.advisor, [['', 'Everyone']].concat(advisors.map(function (a) { return [a.advisor, a.advisor]; })), function (v) { go({ advisor: v }); }), ' ',
+        h('label', { text: 'Position ' }), sel('Position', f.position, [['', 'Every position']].concat(opts.positions.map(function (p) { return [p, p]; })), function (v) { go({ position: v }); }), ' ',
+        h('label', { text: 'Country applied ' }), sel('Country applied', f.country || '', [['', 'Every country']].concat((opts.countries || []).map(function (c) { return [c, c]; })), function (v) { go({ country: v }); }), ' ',
+        h('button', { class: 'btn secondary', type: 'button', text: 'Show all clients', onclick: function () { openClients(f.company, ''); } }), ' ',
+        h('button', { class: 'btn secondary', type: 'button', text: 'Clear filters', onclick: function () { go({ company: '', advisor: '', position: '', country: '' }); } }), ' ',
+        h('button', { class: 'btn secondary', type: 'button', text: 'Download CSV', onclick: function () { exportReport(data, f); } })));
+    if (!data) return h('div', { class: 'card' }, h('h2', { text: 'Interview report' }), filters, h('p', { class: 'note', text: 'Loading the report...' }));
+    var m = data.meta || {};
+    function metricTable(c) {
+      var rows = [['Interviews', c.total, ''], ['Attended', c.attended, pct(c.attended, c.total)], ['Cancelled', c.cancelled, pct(c.cancelled, c.total)], ['No show', c.no_show, pct(c.no_show, c.total)], ['Not completed', c.not_completed, pct(c.not_completed, c.total)],
+        ['Upcoming', c.upcoming, pct(c.upcoming, c.total)], ['Past, outcome not recorded yet', c.unrecorded, ''], ['Moved to another date (older history only)', c.moved, ''],
+        ['Rescheduled at least once (whatever the ending)', c.rescheduled_any, ''], ['Rescheduled more than once', c.rescheduled_more_than_once, ''], ['Rescheduled, then attended (already counted as attended)', c.rescheduled_then_attended, ''],
+        ['Rescheduled and still waiting for the new date', c.rescheduled_waiting, '']];
+      return h('table', null, h('thead', null, h('tr', null, ['', 'Number', 'Share of all interviews'].map(function (x) { return h('th', { text: x }); }))),
+        h('tbody', null, rows.map(function (r) { return h('tr', null, h('td', { text: r[0] }), h('td', { text: String(r[1] || 0) }), h('td', { text: r[2] })); })));
+    }
+    function grid(rows, firstHead, label) {
+      var heads = [firstHead, 'Interviews', 'Attended', 'Cancelled', 'No show', 'Not completed', 'Upcoming', 'Rescheduled, then attended', 'Rescheduled, still waiting'];
+      if (!rows.length) return h('p', { class: 'note', text: 'Nothing in this period.' });
+      return h('table', null, h('thead', null, h('tr', null, heads.map(function (x) { return h('th', { text: x }); }))),
+        h('tbody', null, rows.map(function (r) { var l = label(r); return h('tr', null, (l && l.nodeType) ? h('td', null, l) : h('td', { text: l }), [r.total, r.attended, r.cancelled, r.no_show, r.not_completed, r.upcoming, r.rescheduled_then_attended, r.rescheduled_waiting].map(function (v) { return h('td', { text: String(v || 0) }); })); })));
+    }
+    function sumSeries(rows) { var by = {}; rows.forEach(function (r) { var k = r.period; var o = by[k] = by[k] || { period: k, total: 0, attended: 0, cancelled: 0, no_show: 0, not_completed: 0, upcoming: 0, rescheduled_then_attended: 0, rescheduled_waiting: 0 }; Object.keys(o).forEach(function (c) { if (c !== 'period') o[c] += r[c] || 0; }); }); return Object.keys(by).sort().map(function (k) { return by[k]; }); }
+    function section(title, badge, c, series, byAdvisor, byPosition, byCountry) {
+      return h('div', { class: 'card' }, h('h2', null, badge || '', badge ? ' ' : '', title), metricTable(c),
+        h('h3', { text: 'By ' + f.group }), grid(series, 'Period', function (r) { return period(r.period); }),
+        byAdvisor ? [h('h3', { text: 'By advisor or counselor (click a name to see the clients)' }), grid(byAdvisor, 'Advisor or counselor', function (r) { return h('button', { class: 'btn secondary', type: 'button', text: r.advisor, title: 'Show the clients of ' + r.advisor, onclick: function () { openClients(r.company, r.advisor); } }); })] : null,
+        byPosition ? [h('h3', { text: 'By position' }), grid(byPosition, 'Position', function (r) { return r.position; })] : null,
+        byCountry ? [h('h3', { text: 'By country applied' }), grid(byCountry, 'Country applied', function (r) { return r.country; })] : null);
+    }
+    var by = data.by_company || {}; var companies = ['RGOS', 'RGAB'].filter(function (k) { return by[k]; });
+    var blocks = [h('div', { class: 'card' }, h('h2', { text: 'Interview report' }),
+      h('p', { class: 'note', text: 'One line per interview, counted by how it ended: a client who rescheduled and then attended counts as attended, not as rescheduled. From ' + (m.core_from || '') + ' the numbers are Core\'s own bookings; before that day they come from the history the companies sent, with their own status names and no reschedule counts. The first block is both companies together, then each company: per ' + f.group + ', per advisor or counselor and per position.' }), msg), filters,
+      clientsPanel(f), section(f.company ? f.company + ' only, all in one' : 'Both companies together', null, data.total || {}, sumSeries(data.series || []), null, null, null)];
+    companies.forEach(function (k) {
+      blocks.push(section('interviews', companyBadge(k), by[k], (data.series || []).filter(function (r) { return r.company === k; }), (data.by_advisor || []).filter(function (r) { return r.company === k; }), (data.by_position || []).filter(function (r) { return r.company === k; }), (data.by_country || []).filter(function (r) { return r.company === k; })));
+    });
+    if (!companies.length) blocks.push(h('div', { class: 'card' }, h('p', { class: 'note', text: 'No interviews match these filters.' })));
+    return h('div', null, blocks);
+  }
+  function openClients(company, advisor) {
+    var f = state.rep = state.rep || repPreset('month'); var panel = state.repClients = { company: company || '', advisor: advisor || '', data: null, error: false };
+    var qs = '?from=' + f.from + '&to=' + f.to + (company ? '&company=' + company : '') + (advisor ? '&advisor=' + encodeURIComponent(advisor) : '') + (f.position ? '&position=' + encodeURIComponent(f.position) : '') + (f.country ? '&country=' + encodeURIComponent(f.country) : '');
+    if (typeof renderMain === 'function') renderMain();
+    return api('GET', '/ui/api/report-clients' + qs).then(function (x) { if (state.repClients === panel) panel.data = x; }).catch(function () { if (state.repClients === panel) panel.error = true; }).then(function () { if (state.repClients === panel && typeof renderMain === 'function') renderMain(); });
+  }
+  function clientsPanel(f) {
+    var pn = state.repClients; if (!pn) return null;
+    var outcomeText = { attended: 'Attended', cancelled: 'Cancelled', no_show: 'No show', not_completed: 'Not completed', upcoming: 'Upcoming', unrecorded: 'Past, outcome not recorded', other: 'Other' };
+    var title = pn.advisor ? 'Clients of ' + pn.advisor : 'All clients for these filters'; var d = pn.data;
+    var head = h('h2', null, pn.company ? companyBadge(pn.company) : '', pn.company ? ' ' : '', title);
+    if (pn.error) return h('div', { class: 'card' }, head, h('p', { class: 'note', text: 'The client list could not be loaded. Check the dates and try again.' }), h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { state.repClients = null; if (typeof renderMain === 'function') renderMain(); } }));
+    if (!d) return h('div', { class: 'card' }, head, h('p', { class: 'note', text: 'Loading the clients...' }));
+    function score(c) { return c.score === null || c.score === undefined ? '' : String(c.score) + (c.score_max ? ' out of ' + c.score_max : ''); }
+    var rows = d.clients || [];
+    return h('div', { class: 'card' }, head,
+      h('p', { class: 'note', text: d.count + (d.count === 1 ? ' client' : ' clients') + ' between ' + f.from + ' and ' + f.to + (d.count > d.shown ? ' (the first ' + d.shown + ' are shown)' : '') + '. Name, country applied, position, expected salary and score only: no e-mail, phone or passport. Opening this list is recorded.' }),
+      h('div', null, h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { state.repClients = null; if (typeof renderMain === 'function') renderMain(); } }), ' ',
+        h('button', { class: 'btn secondary', type: 'button', text: 'Download CSV', onclick: function () { exportClients(d, f, pn); } })),
+      rows.length ? h('table', null, h('thead', null, h('tr', null, [pn.company ? null : 'Company', 'Client', 'Country applied', 'Position', 'Expected salary', 'Interview date', 'What happened', 'Score', 'Result'].filter(Boolean).map(function (x) { return h('th', { text: x }); }))),
+        h('tbody', null, rows.map(function (c) { var cells = [c.name, c.country, c.position, c.salary || '', c.date, outcomeText[c.outcome] || c.outcome, score(c), c.result || '']; return h('tr', null, pn.company ? null : h('td', null, companyBadge(c.company)), cells.map(function (v) { return h('td', { text: v === null || v === undefined ? '' : String(v) }); })); }))) : h('p', { class: 'note', text: 'No clients match these filters.' }));
+  }
+  function exportClients(d, f, pn) {
+    var rows = [['Company', 'Client', 'Country applied', 'Position', 'Expected salary', 'Interview date', 'Advisor or counselor', 'What happened', 'Score', 'Score out of', 'Result']];
+    (d.clients || []).forEach(function (c) { rows.push([c.company, c.name, c.country, c.position, c.salary || '', c.date, c.advisor, c.outcome, c.score === null || c.score === undefined ? '' : c.score, c.score_max === null || c.score_max === undefined ? '' : c.score_max, c.result || '']); });
+    return downloadCsv('clients_' + f.from + '_to_' + f.to + (pn.company ? '_' + pn.company : '') + (pn.advisor ? '_' + pn.advisor.replace(/[^A-Za-z0-9]+/g, '-') : '') + '.csv', rows, 'report_clients');
+  }
+  function exportReport(data, f) {
+    if (!data) return;
+    var cols = [['Interviews', 'total'], ['Attended', 'attended'], ['Cancelled', 'cancelled'], ['No show', 'no_show'], ['Not completed', 'not_completed'], ['Upcoming', 'upcoming'], ['Past, outcome not recorded', 'unrecorded'], ['Moved (older history)', 'moved'], ['Rescheduled at least once', 'rescheduled_any'], ['Rescheduled more than once', 'rescheduled_more_than_once'], ['Rescheduled then attended', 'rescheduled_then_attended'], ['Rescheduled still waiting', 'rescheduled_waiting']];
+    var rows = [['Section', 'Company', 'Name'].concat(cols.map(function (c) { return c[0]; }))];
+    function add(section, company, name, r) { rows.push([section, company, name].concat(cols.map(function (c) { return r[c[1]] || 0; }))); }
+    add('Total', 'Both', '', data.total || {});
+    Object.keys(data.by_company || {}).forEach(function (k) { add('Company', k, '', data.by_company[k]); });
+    (data.series || []).forEach(function (r) { add('By ' + f.group, r.company, r.period, r); });
+    (data.by_advisor || []).forEach(function (r) { add('By advisor', r.company, r.advisor, r); });
+    (data.by_position || []).forEach(function (r) { add('By position', r.company, r.position, r); });
+    (data.by_country || []).forEach(function (r) { add('By country applied', r.company, r.country, r); });
+    return downloadCsv('interview-report_' + f.from + '_to_' + f.to + (f.company ? '_' + f.company : '') + '.csv', rows, 'interview_report');
+  }
   function conflictsTab() {
     var rows = Array.isArray(state.tabData.conflicts) ? state.tabData.conflicts : [];
     var scopeText = { other_company: 'Already in the other company', active_booking: 'Active booking in the other company', same_company: 'Already booked in the same company' };
@@ -1756,7 +1862,7 @@
     if (window.PIC_ENV !== 'live') fetch((window.PIC_API_BASE || '') + '/ui/api/login-mode', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && m.demo === true && method === 'local') { totp.required = false; totp.parentNode.hidden = true; totp.parentNode.style.display = 'none'; form.insertBefore(h('p', { class: 'note', id: 'demo-note', text: 'DEMO environment: sign in with the demo login name and password only. No code is asked for here.' }), form.querySelector('.field')); } }).catch(function () {});   // the real service never says demo
     return form;
   }
-  var TABS = [['calendar', 'Calendar'], ['queues', 'Queues'], ['confirmations', 'Confirmations'], ['offers', 'Offers'], ['results', 'Results sent'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['acceptance', 'Not accepted'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
+  var TABS = [['calendar', 'Calendar'], ['queues', 'Queues'], ['confirmations', 'Confirmations'], ['offers', 'Offers'], ['results', 'Results sent'], ['interviews', 'Interview report'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['acceptance', 'Not accepted'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
   function tourSeen() { try { return window.localStorage.getItem('pic_tour_done') === '1'; } catch (e) { return true; } }
   // One visible-tab long poll. A revision invalidates data, but never replaces an open form or card.
   var live = { run: 0, timer: null, controller: null, revision: '', fingerprint: '', items: [], unread: 0, failures: 0, dirty: false, drawerPending: false, status: 'Connecting', unsupported: false };
@@ -1964,7 +2070,7 @@
     var m = document.getElementById('main'); if (!m) return;
     if (state.tab === 'tutorials' && !state.forceRender) { var pv = m.querySelector('video'); if (pv && !pv.paused && !pv.ended) { updateNoticesUi(); return; } }
     m.textContent = '';
-    var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
+    var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
     if (state.fx) { body.classList.add('enter'); state.fx = false; }
     var nb = noticesBar(); if (nb) m.appendChild(nb);
     if (state.error) m.appendChild(h('div', { class: 'notice', role: 'alert' }, ['calendar', 'queues', 'results'].indexOf(state.tab) < 0 ? h('p', { text: state.error }) : null, h('button', { class: 'btn secondary', type: 'button', text: 'Retry loading', onclick: function () { refreshTab(); } })));
@@ -1991,6 +2097,7 @@
       jobs.push(api('GET', rq).then(function (x) { resCache[rq] = x; if (state.tab === t && generation === refreshGeneration && rq === resKey()) { state.tabData.results = x; state.error = ''; } }).catch(function (e) { if (state.tab === t && generation === refreshGeneration && rq === resKey()) state.error = e.message || 'Could not load.'; })); }
     if (t === 'availability') { jobs.push(api('GET', '/ui/api/schedule').then(function (x) { state.tabData.schedule = x; }).catch(function () {})); jobs.push(api('GET', '/ui/api/extra-availability?from=' + rng).then(function (x) { state.tabData.extra = x; }).catch(function () {})); jobs.push(api('GET', '/ui/api/availability?from=' + rng).then(function (a) { state.tabData.avail = a; })); jobs.push(api('GET', '/ui/api/profiles').then(function (p) { state.tabData.profiles = p; })); }
     if (t === 'tutorials') jobs.push(fetch('videos/manifest.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { state.tabData.videos = m; }).catch(function () { state.tabData.videos = null; }));
+    if (t === 'interviews') { var rp = state.rep = state.rep || repPreset('month'); var rq2 = '/ui/api/report-interviews?from=' + rp.from + '&to=' + rp.to + '&group=' + rp.group + (rp.company ? '&company=' + rp.company : '') + (rp.advisor ? '&advisor=' + encodeURIComponent(rp.advisor) : '') + (rp.position ? '&position=' + encodeURIComponent(rp.position) : '') + (rp.country ? '&country=' + encodeURIComponent(rp.country) : ''); jobs.push(api('GET', rq2).then(function (x) { if (state.rep === rp) state.tabData.interviews = x; }).catch(function () { state.tabData.interviews = null; state.error = 'The interview report could not be loaded. Check the dates and try again.'; })); }
     if (t === 'duplicates') jobs.push(api('GET', '/ui/api/duplicates').then(function (x) { state.tabData.duplicates = x; state.warnDup = x && Number.isInteger(x.open) ? x.open : 0; }).catch(function () { state.tabData.duplicates = { items: [], open: 0 }; state.error = 'The duplicate people list could not be loaded.'; }));
     if (t === 'acceptance') jobs.push(api('GET', '/ui/api/acceptance?days=' + (state.accDays || 90)).then(function (x) { state.tabData.acceptance = x; }).catch(function () { state.tabData.acceptance = { counts: {}, by_company: {}, warnings: [] }; state.error = 'The results overview could not be loaded.'; }));
     if (t === 'exceptions') jobs.push(api('GET', '/ui/api/exceptions').then(function (x) { state.tabData.exceptions = x; state.exceptionsPending = x && Number.isInteger(x.pending) ? x.pending : 0; }).catch(function () { state.tabData.exceptions = { items: [], pending: 0 }; state.error = 'The client exceptions list could not be loaded.'; }));
