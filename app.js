@@ -1871,7 +1871,7 @@
     if (live.controller) live.controller.abort(); live.controller = null;
   }
   function endSession() {
-    stopLive(); if (conflictsTimer) { clearTimeout(conflictsTimer); conflictsTimer = null; } state.conflictsUnread = 0; state.exceptionsPending = 0; state.warnDup = 0; state.warnAcc = 0; liveSession++; setToken(null); pendingActionState = Object.create(null); pendingActionVersions = Object.create(null); state.user = null; state.drawer = null; state.items = []; state.tabData = {}; state.wide = null; state.controls = null; state.notices = null; state.loaded = null; state.error = null;
+    stopLive(); if (conflictsTimer) { clearTimeout(conflictsTimer); conflictsTimer = null; } state.conflictsUnread = 0; state.exceptionsPending = 0; alertPrev = { conflicts: null, exceptions: null }; (function () { var b = document.querySelector('.aira-alerts'); if (b) b.parentNode.removeChild(b); })(); state.warnDup = 0; state.warnAcc = 0; liveSession++; setToken(null); pendingActionState = Object.create(null); pendingActionVersions = Object.create(null); state.user = null; state.drawer = null; state.items = []; state.tabData = {}; state.wide = null; state.controls = null; state.notices = null; state.loaded = null; state.error = null;
     calEpoch++; calCache = []; resCache = {}; calPending = {};
     live.revision = ''; live.fingerprint = ''; live.items = []; live.unread = 0; live.dirty = false; live.drawerPending = false;
     var dialog = document.getElementById('notifications-dialog'); if (dialog) { dialog.close(); dialog.remove(); }
@@ -1909,9 +1909,41 @@
   var conflictsTimer = null;
   function pollConflicts() {
     if (!state.user || !(state.user.role === 'facilitator' || state.user.role === 'approver')) return;
+    var pollSession = liveSession;   // a late answer from before a sign-out must not feed the next session's alerts
     api('GET', '/ui/api/warnings').then(function (x) { var d = x && Number.isInteger(x.duplicates) ? x.duplicates : 0; var a = x && Number.isInteger(x.not_accepted) ? x.not_accepted : 0; if (d !== state.warnDup || a !== state.warnAcc) { state.warnDup = d; state.warnAcc = a; if (typeof render === 'function') render(); } }).catch(function () {});
-    api('GET', '/ui/api/exceptions/pending').then(function (x) { var n = x && Number.isInteger(x.pending) ? x.pending : 0; if (n !== state.exceptionsPending) { state.exceptionsPending = n; if (typeof render === 'function') render(); } }).catch(function () {});
-    api('GET', '/ui/api/presence-conflicts/unread').then(function (x) { var n = x && Number.isInteger(x.unread) ? x.unread : 0; if (state.tab === 'conflicts') n = 0; if (n !== state.conflictsUnread) { state.conflictsUnread = n; if (typeof render === 'function') render(); } }).catch(function () {});
+    api('GET', '/ui/api/exceptions/pending').then(function (x) { var n = x && Number.isInteger(x.pending) ? x.pending : 0; if (pollSession === liveSession && state.user) alertOnRise('exceptions', n); if (n !== state.exceptionsPending) { state.exceptionsPending = n; if (typeof render === 'function') render(); } }).catch(function () {});
+    api('GET', '/ui/api/presence-conflicts/unread').then(function (x) { var n = x && Number.isInteger(x.unread) ? x.unread : 0; if (pollSession === liveSession && state.user) alertOnRise('conflicts', n); if (state.tab === 'conflicts') n = 0; if (n !== state.conflictsUnread) { state.conflictsUnread = n; if (typeof render === 'function') render(); } }).catch(function () {});
+  }
+  // D-66 (owner 7 Dec: "ALL OF IT"): alert Aira and the Super Admin the moment a NEW refused booking or a NEW exception request arrives.
+  // A sticky card on the page (stays until closed or opened) plus, if the person allowed it once, a system notification (works while the Command Center is open, also in another tab or the installed app).
+  // The first check after sign-in only sets the starting point: nothing old is announced. Text names no client, company or person.
+  var alertPrev = { conflicts: null, exceptions: null };
+  function alertOnRise(kind, n) {
+    var before = alertPrev[kind]; alertPrev[kind] = n;
+    if (before === null || !(n > before)) return;
+    var more = n - before;
+    var msg = kind === 'conflicts' ? (more === 1 ? 'A booking was just refused: the client is already with a company.' : more + ' bookings were just refused: the clients are already with a company.')
+      : (more === 1 ? 'A new request to book a refused client is waiting for approval.' : more + ' new requests to book refused clients are waiting for approval.');
+    showAlertCard(kind, msg); systemAlert(kind, msg);
+  }
+  function showAlertCard(kind, msg) {
+    var box = document.querySelector('.aira-alerts'); if (!box) { box = h('div', { class: 'aira-alerts', role: 'alert', 'aria-live': 'assertive' }); document.body.appendChild(box); }
+    var old = box.querySelector('[data-kind="' + kind + '"]'); if (old) old.parentNode.removeChild(old);
+    var card = h('div', { class: 'aira-alert', 'data-kind': kind },
+      h('strong', { text: kind === 'conflicts' ? 'Client conflict' : 'Client exception' }), h('span', { text: msg }),
+      h('div', { class: 'aira-alert-actions' },
+        h('button', { type: 'button', class: 'primary', text: 'Open', onclick: function () { if (card.parentNode) card.parentNode.removeChild(card); state.tab = kind; state.fx = true; refresh(); } }),
+        ('Notification' in window && Notification.permission === 'default') ? h('button', { type: 'button', text: 'Also alert me outside this page', onclick: function (e) { var b = e.currentTarget; Notification.requestPermission().then(function () { if (b.parentNode) b.parentNode.removeChild(b); }).catch(function () {}); } }) : null,
+        h('button', { type: 'button', class: 'ghost', text: 'Close', onclick: function () { if (card.parentNode) card.parentNode.removeChild(card); } })));
+    box.appendChild(card);
+  }
+  function systemAlert(kind, msg) {
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      var title = kind === 'conflicts' ? 'Client conflict' : 'Client exception', opts = { body: msg, tag: 'core-' + kind, icon: '/assets/core-icon-192.png', data: { url: '/' } };
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function (r) { if (r && r.showNotification) r.showNotification(title, opts); else new Notification(title, opts); }).catch(function () {});
+      else new Notification(title, opts);
+    } catch (e) { /* alerts are a convenience; the page card always shows */ }
   }
   function startConflictsPoll() { if (conflictsTimer) return; (function again() { pollConflicts(); conflictsTimer = setTimeout(again, 60000); })(); }
   function startLive(reset) {

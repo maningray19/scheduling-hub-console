@@ -26,7 +26,7 @@
     /* kill switch: when /sw-off.json says off, nothing is registered and no button is shown */
     win.fetch('/sw-off.json?cb=' + new Date().getTime(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (j) {
       if (j && j.off === true) { off = true; hideBtn(); return null; }
-      return win.navigator.serviceWorker.register('/sw.js?v=core-pwa-20261127-2', { scope: '/', updateViaCache: 'none' });
+      return win.navigator.serviceWorker.register('/sw.js?v=core-pwa-20261207-1', { scope: '/', updateViaCache: 'none' });
     }).catch(function () { /* the portal works without it */ });
   }
   function ensureManifest() {

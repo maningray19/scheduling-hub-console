@@ -595,3 +595,11 @@ nav.tabs button[aria-selected=true] { background: linear-gradient(110deg, #17274
 .freshline.warn { color: var(--warn, #b7791f); font-weight: 600; }
 #res-items td.warn { color: var(--warn, #b7791f); font-weight: 600; }
 #res-items .note.ok { color: var(--ok, #2a7d46); font-weight: 600; }
+
+/* D-66: refusal and exception alerts for the facilitator and Super Admin (sticky until opened or closed) */
+.aira-alerts { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 6000; display: grid; gap: 8px; max-width: min(420px, calc(100vw - 24px)); }
+.aira-alert { background: #7f1d1d; color: #fff; border: 1px solid #fca5a5; border-radius: 10px; padding: 12px 14px; box-shadow: 0 8px 24px #0005; display: grid; gap: 6px; font-size: 14px; line-height: 1.4; }
+.aira-alert strong { font-size: 15px; }
+.aira-alert-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.aira-alert-actions button { min-height: 36px; border-radius: 7px; border: 1px solid #fecaca; background: transparent; color: #fff; padding: 0 12px; font-weight: 600; cursor: pointer; }
+.aira-alert-actions button.primary { background: #fff; color: #7f1d1d; border-color: #fff; }
