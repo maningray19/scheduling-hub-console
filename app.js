@@ -938,26 +938,69 @@
     var gateRole = state.user && (state.user.role === 'facilitator' || (state.user.role === 'approver' && !state.gateSnoozed));   // owners see the same centred memo; "Read later" lets them reach the emergency controls first
     var pending = gateRole ? (state.notices || []).filter(function (x) { return x.active && x.mandatory && !x.acked; }) : [];
     var n = pending[0]; document.body.classList.toggle('gated', !!n); if (!n) return null;
-    var reached = false, sending = false, initialized = false, disposed = false;
+    var reached = false, sending = false, initialized = false, disposed = false, reviewingAll = false;
     var lastHeight = 0, lastWidth = 0, resizeObserver, removalObserver;
-    var content = h('p', { class: 'notice-b', text: n.body });
+    var message = h('p', { class: 'notice-b', text: n.body });
+    var content = h('div', null, message);
     var scroller = h('div', { class: 'notice-scroll', tabindex: '0', id: 'gate-text', role: 'region', 'aria-label': 'Notice message. Scroll here to read to the end.' }, content);
     var hint = h('p', { class: 'note', id: 'gate-hint', role: 'status', 'aria-live': 'polite', text: 'Read the message below. Scroll inside the message to reach the end.' });
     var error = h('p', { class: 'err gate-error', role: 'alert' });
     var ok = h('button', { class: 'btn', type: 'button', id: 'gate-ok', text: 'I acknowledge', disabled: true, onclick: function () {
       el.__check(); if (!reached || sending || disposed) return;
-      sending = true; ok.disabled = true; error.textContent = '';
-      api('POST', '/ui/api/notices/' + n.id + '/ack', { read_to_end: true }).then(function () { n.acked = true; return loadNotices(); }).then(function () { renderMain(); }).catch(function (failure) {
-        if (!el.isConnected) return; sending = false; error.textContent = failure.message || 'Acknowledgement could not be verified. Please try again.'; el.__check();
+      sending = true; error.textContent = ''; el.__check();
+      var batch = reviewingAll ? pending : [n];
+      var requests = batch.reduce(function (previous, notice) {
+        return previous.then(function () {
+          if (notice.acked) return;
+          return api('POST', '/ui/api/notices/' + notice.id + '/ack', { read_to_end: true }).then(function () {
+            notice.acked = true;
+            (state.notices || []).forEach(function (current) { if (current.id === notice.id) current.acked = true; });
+          });
+        });
+      }, Promise.resolve());
+      requests.then(function () { return loadNotices(); }).then(function () { renderMain(); }).catch(function (failure) {
+        if (!el.isConnected) return;
+        sending = false;
+        error.textContent = (failure.message || 'Acknowledgement could not be verified.') + ' Select the button again to retry any remaining notices.';
+        el.__check();
       });
     } });
+    var review = pending.length > 1 ? h('button', { class: 'btn secondary', type: 'button', text: 'Review all ' + pending.length + ' notices', onclick: function () {
+      if (sending) return;
+      reviewingAll = !reviewingAll;
+      reached = false;
+      if (reviewingAll) {
+        content.replaceChildren.apply(content, pending.map(function (notice) {
+          return h('section', null, h('h3', { text: notice.title }),
+            h('p', { class: 'note', text: 'From ' + (notice.from || notice.company || 'the owner') + ', ' + localDate(notice.created_at) + ' ' + localTime(notice.created_at) }),
+            h('p', { class: 'notice-b', text: notice.body }));
+        }));
+      } else {
+        content.replaceChildren(message);
+      }
+      scroller.scrollTop = 0;
+      scroller.setAttribute('aria-label', reviewingAll ? 'All required notices. Scroll here to read to the end.' : 'Notice message. Scroll here to read to the end.');
+      review.textContent = reviewingAll ? 'Review one notice' : 'Review all ' + pending.length + ' notices';
+      ok.textContent = reviewingAll ? 'Acknowledge all' : 'I acknowledge';
+      if (company) {
+        company.hidden = reviewingAll;
+        company.classList.toggle('gate-company', !reviewingAll);
+      }
+      title.textContent = reviewingAll ? 'Review all required notices' : n.title;
+      description.textContent = reviewingAll ? 'Read all the notices below. Your acknowledgement is recorded separately for each notice.' : singleDescription;
+      error.textContent = '';
+      focusMessage();
+      el.__check();
+    } }) : null;
     var later = state.user.role === 'approver' ? h('button', { class: 'btn secondary', type: 'button', id: 'gate-later', text: 'Read later', onclick: function () { state.gateSnoozed = true; updateNoticesUi(); } }) : null;
+    var singleDescription = 'From ' + (n.from || 'the owner') + ', ' + localDate(n.created_at) + ' ' + localTime(n.created_at) + '. Read this notice before continuing. Your explicit acknowledgement is recorded with the date and time.';
+    var title = h('h2', { id: 'gate-title', text: n.title });
+    var description = h('p', { class: 'note', id: 'gate-description', text: singleDescription });
+    var company = n.company ? h('div', { class: 'gate-company' }, companyBadge(n.company), h('span', { class: 'note', text: ' Notice from ' + n.company })) : null;
     var header = h('header', { class: 'gate-header' }, h('div', { class: 'gate-eyebrow', text: 'Required notice' + (pending.length > 1 ? ' | ' + pending.length + ' awaiting acknowledgement' : '') }),
-      n.company ? h('div', { class: 'gate-company' }, companyBadge(n.company), h('span', { class: 'note', text: ' Notice from ' + n.company })) : null,
-      h('h2', { id: 'gate-title', text: n.title }),
-      h('p', { class: 'note', id: 'gate-description', text: 'From ' + (n.from || 'the owner') + ', ' + localDate(n.created_at) + ' ' + localTime(n.created_at) + '. Read this notice before continuing. Your explicit acknowledgement is recorded with the date and time.' }));
+      company, title, description);
     var el = h('div', { class: 'gate', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'gate-title', 'aria-describedby': 'gate-description gate-hint', 'data-id': n.id },
-      h('section', { class: 'gate-box', tabindex: '-1' }, header, scroller, h('footer', { class: 'gate-footer' }, hint, error, later, ok)));
+      h('section', { class: 'gate-box', tabindex: '-1' }, header, scroller, h('footer', { class: 'gate-footer' }, hint, error, review, later, ok)));
     function focusMessage() { if (el.isConnected) scroller.focus({ preventScroll: true }); }
     function keydown(event) {
       if (!el.isConnected) return;
@@ -999,7 +1042,9 @@
       lastHeight = scroller.scrollHeight; lastWidth = scroller.clientWidth;
       if (scroller.clientHeight > 0 && remaining <= 2 && (!document.fonts || document.fonts.status !== 'loading')) reached = true;
       ok.disabled = sending || !reached;
-      hint.textContent = sending ? 'Saving your acknowledgement...' : reached ? 'End of notice reached. Select "I acknowledge" to continue.' : 'Scroll inside the message to the end to enable "I acknowledge".';
+      if (review) review.disabled = sending;
+      if (later) later.disabled = sending;
+      hint.textContent = sending ? 'Saving your acknowledgement...' : reached ? 'Select "' + ok.textContent + '" to continue.' : 'Scroll to the end to enable "' + ok.textContent + '".';
     };
     scroller.addEventListener('scroll', el.__check, { passive: true });
     return el;
