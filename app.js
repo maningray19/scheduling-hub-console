@@ -29,6 +29,7 @@
   }
   function toastFor(method, path) {
     if (method === 'GET' || /\/ui\/api\/(login|logout)$/.test(path) || /\/notifications\/[0-9]+\/read$/.test(path) || /\/operational-issues\/[a-f0-9-]{36}\/read$/.test(path)) return null;
+    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/score$/.test(path) || /\/interviewer-score\/edit$/.test(path)) return null;   // these show their own message
     if (/\/release/.test(path)) return 'Result released';
     if (/\/action$/.test(path)) return 'Interview updated';
     if (/controls\/freeze/.test(path)) return 'Emergency freeze is ON';
@@ -1831,11 +1832,11 @@
   function wcDiffText(min) { if (min === 0) return 'Same time as UAE'; var a = Math.abs(min); var hh = Math.floor(a / 60); var mm = a % 60; var amt = hh + (mm ? ' h ' + mm + ' min' : (hh === 1 ? ' hour' : ' hours')); if (mm) amt = hh + ' h ' + mm + ' min'; return amt + (min > 0 ? ' ahead of UAE' : ' behind UAE'); }
   function wcDayTag(pt, home) { var a = Date.UTC(pt.y, pt.mo - 1, pt.d), b = Date.UTC(home.y, home.mo - 1, home.d); return a === b ? 'Today' : (a < b ? 'Yesterday' : 'Tomorrow'); }
   function wcUtc(min) { var a = Math.abs(min); return 'UTC' + (min < 0 ? '-' : '+') + (Math.floor(a / 60) < 10 ? '0' : '') + Math.floor(a / 60) + ':' + (a % 60 < 10 ? '0' : '') + (a % 60); }
-  function worldClock() {
+  function worldClock(ids) {
     var now = new Date(); var home = wcParts('Asia/Dubai', now);
-    var uae = h('button', { class: 'wc wc-uae', type: 'button', title: 'UAE local time. Open the World clock', onclick: function () { state.tab = 'worldclock'; state.fx = true; refresh(); } },
+    var uae = h('button', { class: 'wc wc-uae', type: 'button', title: 'UAE local time. Open the World clock', onclick: function () { if (limited()) { iv.id = null; iv.page = 'clock'; ivRender(); return; } state.tab = 'worldclock'; state.fx = true; refresh(); } },
       h('span', { class: 'wc-city', text: 'UAE' }), h('span', { class: 'wc-time wc-secs', 'data-tz': 'Asia/Dubai', 'data-secs': '1', text: wcTime(home, true) }), h('span', { class: 'wc-date', 'data-tz': 'Asia/Dubai', text: home.wd + ', ' + WC_MONTHS[home.mo - 1] + ' ' + home.d }));
-    var rest = wcFavs().map(function (id) { var p = wcPlace(id); var pt = wcParts(p.tz, now); return h('div', { class: 'wc' }, h('span', { class: 'wc-city', text: p.city }), h('span', { class: 'wc-time', 'data-tz': p.tz, text: wcTime(pt, false) })); });
+    var rest = (ids || wcFavs()).map(function (id) { var p = wcPlace(id); var pt = wcParts(p.tz, now); return h('div', { class: 'wc' }, h('span', { class: 'wc-city', text: p.city }), h('span', { class: 'wc-time', 'data-tz': p.tz, text: wcTime(pt, false) })); });
     return h('div', { class: 'worldclock', role: 'group', 'aria-label': 'World clock, UAE time first' }, [uae].concat(rest));
   }
   function worldClockTab() {
@@ -1864,7 +1865,7 @@
     var method = state.loginMethod && methods.some(function (m) { return m[0] === state.loginMethod; }) ? state.loginMethod : (methods.length > 1 ? methods[1][0] : 'local');
     var err = h('p', { class: 'err', id: 'login-err', role: 'alert' });
     var email = h('input', { type: 'email', id: 'email', autocomplete: 'username', required: true }); var pw = h('input', { type: 'password', id: 'password', autocomplete: 'current-password', required: true });
-    var totp = h('input', { type: 'text', id: 'totp', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', required: true });
+    var totp = h('input', { type: 'text', id: 'totp', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6' });
     var status = h('p', { class: 'note login-status', id: 'login-status', role: 'status' });
     var btn = h('button', { class: 'btn', type: 'submit', text: 'Sign in' }); var stage = '';
     // visible progress while signing in (the first request can take a few seconds when the service wakes up), and clear reasons when it fails
@@ -1904,7 +1905,7 @@
     } }, h('h1', { text: 'Facilitator Command Center' }), h('p', { text: 'Private. Authorised facilitator and management only.' }),
       methods.length > 1 ? h('div', { class: 'seg login-methods', role: 'group', 'aria-label': 'Sign in with' }, methods.map(function (m) { return h('button', { type: 'button', 'aria-pressed': String(method === m[0]), text: m[1], onclick: function () { state.loginMethod = m[0]; render(); } }); })) : null,
       h('div', { class: 'field' }, h('label', { for: 'email', text: method === 'local' ? 'Login name' : 'E-mail (your ' + ((window.PIC_SSO[method] || {}).label || method) + ' login)' }), email), h('div', { class: 'field' }, h('label', { for: 'password', text: 'Password' }), h('div', { class: 'pwwrap' }, pw, h('button', { type: 'button', class: 'pwtoggle', 'aria-pressed': 'false', 'aria-label': 'Show password', text: 'Show', onclick: function (e) { var on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; e.target.textContent = on ? 'Hide' : 'Show'; e.target.setAttribute('aria-pressed', String(on)); e.target.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); pw.focus(); } }))),
-      h('div', { class: 'field' }, h('label', { for: 'totp', text: 'Authenticator code' }), totp), btn, status, err,
+      h('div', { class: 'field' }, h('label', { for: 'totp', text: 'Authenticator code' }), totp, h('p', { class: 'note', text: 'Interviewer or new account: choose "Login name" above. Signing in for the first time with a temporary password? Leave the code empty: the next screen sets up Google Authenticator for you.' })), btn, status, err,
       window.PIC_ENV === 'live' ? null : h('p', { class: 'note', text: 'Development build: synthetic test identities only.' }));
     if (window.PIC_ENV !== 'live') fetch((window.PIC_API_BASE || '') + '/ui/api/login-mode', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && m.demo === true && method === 'local') { totp.required = false; totp.parentNode.hidden = true; totp.parentNode.style.display = 'none'; form.insertBefore(h('p', { class: 'note', id: 'demo-note', text: 'DEMO environment: sign in with the demo login name and password only. No code is asked for here.' }), form.querySelector('.field')); } }).catch(function () {});   // the real service never says demo
     return form;
@@ -2136,7 +2137,8 @@
   document.addEventListener('click', function () { if (live.dirty) setTimeout(flushLiveRefresh, 0); });
   // ---- D-68 Interviewer workspace (owner, 11 Dec 2026): today's and past interviews of both companies (no company shown), client details, documents beside a viewer, the five-criteria score, an internal note and feedback for the client.
   // After submit the score is locked for the interviewer; Aira edits it from her side (history by name). Typed values are kept in memory while the page stays open.
-  var iv = { mode: 'today', items: null, loading: false, error: '', id: null, detail: null, detailErr: '', docs: null, docsErr: '', view: null, forms: {}, busy: false, msg: '', lastActive: Date.now(), ka: null, urls: [] };
+  var IV_CLOCK = ['gb-london', 'pt-lisbon', 'fr-paris', 'de-berlin', 'es-madrid', 'it-rome', 'pl-warsaw', 'gr-athens'];   // the European places the interviewer sees side by side, UAE first
+  var iv = { page: '', mode: 'today', items: null, loading: false, error: '', id: null, detail: null, detailErr: '', docs: null, docsErr: '', view: null, forms: {}, busy: false, msg: '', lastActive: Date.now(), ka: null, urls: [] };
   function fmt12(iso) { var t = localTime(iso); var hh = parseInt(t.slice(0, 2), 10); var ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12; if (hh === 0) hh = 12; return hh + ':' + t.slice(3) + ' ' + ap; }
   function initials(n) { var p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
   function ivResultWord(total, max) { var pct = max ? total * 100 / max : 0; return pct >= 75 ? 'Passed' : pct >= 50 ? 'On Hold' : 'Failed'; }
@@ -2147,7 +2149,20 @@
     api('GET', '/ui/api/interviewer/calendar?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)).then(function (c) { iv.items = c.items || []; iv.error = ''; })
       .catch(function () { iv.error = 'The interviews could not be loaded. Try again.'; if (!iv.items) iv.items = []; }).then(function () { iv.loading = false; ivRender(); });
   }
-  function ivRender() { var m = document.getElementById('main'); if (!m) return; m.textContent = ''; m.appendChild(iv.id ? ivWorkspace() : ivHome()); }
+  function ivRender() { var m = document.getElementById('main'); if (!m) return; m.textContent = ''; m.appendChild(iv.page === 'clock' && !iv.id ? ivClockPage() : iv.id ? ivWorkspace() : ivHome()); }
+  function ivClockPage() { return h('div', { class: 'ivw' }, h('button', { class: 'btn secondary', type: 'button', text: 'Back to my interviews', onclick: function () { iv.page = ''; ivRender(); } }), worldClockTab()); }
+  function ivPlace(d) {   // the client's country (as the company reports it) -> a place in the world clock
+    var cands = []; if (d && d.country_applied) cands.push(String(d.country_applied)); ((d && d.info) || []).forEach(function (x) { if (/country/i.test(x.label)) cands.push(String(x.value || '')); });
+    for (var i = 0; i < cands.length; i++) { var c = cands[i].trim().toLowerCase(); if (!c) continue; for (var k = 0; k < WC_ALL.length; k++) if (WC_ALL[k].country.toLowerCase() === c) return WC_ALL[k]; for (var k2 = 0; k2 < WC_ALL.length; k2++) if (c.indexOf(WC_ALL[k2].country.toLowerCase()) >= 0 || WC_ALL[k2].city.toLowerCase() === c) return WC_ALL[k2]; }
+    return null;
+  }
+  function ivNowBox(d) {   // the time in the client's country, right now, big and ticking: the interviewer can answer "what time is it there?" at once
+    var pl = ivPlace(d); if (!pl) return h('div', { class: 'ivnow none' }, h('small', { text: 'Client country time' }), h('b', { text: 'Country not provided' }));
+    var pt = wcParts(pl.tz, new Date());
+    return h('div', { class: 'ivnow', 'aria-live': 'off' }, h('small', { text: 'Time now in ' + pl.country + ' (' + pl.city + ')' }),
+      h('b', { class: 'wc-time ivnow-time', 'data-tz': pl.tz, 'data-secs': '1', text: wcTime(pt, true) }), h('span', { class: 'ivnow-date', 'data-tz': pl.tz, text: pt.wd + ', ' + WC_MONTHS[pt.mo - 1] + ' ' + pt.d }));
+  }
+  function ivClientTime(iso, d) { var pl = ivPlace(d); if (!pl) return ''; return wcTime(wcParts(pl.tz, new Date(iso)), false) + ' in ' + pl.country; }
   function ivTouch() { iv.lastActive = Date.now(); }
   document.addEventListener('click', ivTouch); document.addEventListener('input', ivTouch); document.addEventListener('keydown', ivTouch);
   function ivKeepAlive(on) {   // the account signs out after 10 idle minutes; while the person is working on a score the session is kept alive, nothing else is changed
@@ -2171,7 +2186,7 @@
       var name = d.client_name || (it.details_unavailable ? 'Details unavailable' : 'Loading details');
       var canOpen = true;
       card.appendChild(h('div', { class: 'ivrow' },
-        h('span', { class: 'ivt', text: fmt12(it.start) }),
+        h('span', { class: 'ivt' }, fmt12(it.start), h('small', { class: 'ivct', text: ivClientTime(it.start, d) || ' ' })),
         h('span', { class: 'ivwho' }, h('strong', { text: name }), d.job_position ? h('span', { class: 'note', text: ' - ' + d.job_position }) : null),
         chip(statusLabel(it.status), statusKind(it.status)), it.scored ? chip('Scored', 'ok') : null,
         canOpen ? h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { ivOpen(it.id); } }) : null));
@@ -2202,11 +2217,11 @@
     if (iv.detailErr) { wrap.appendChild(h('p', { class: 'err', text: iv.detailErr })); return wrap; }
     if (!b) { wrap.appendChild(h('p', { class: 'note', text: 'Loading interview...' })); return wrap; }
     var d = b.details || {}; var name = d.client_name || 'Interview';
-    var facts = [['Position applied', d.job_position || '-'], ['Advisor', d.advisor_name || '-']]; (d.info || []).forEach(function (x) { facts.push([x.label, x.value]); });
+    var facts = [['Position applied', d.job_position || '-']]; if (d.country_applied) facts.push(['Country applied', d.country_applied]); if (d.salary) facts.push(['Salary', d.salary]); (d.info || []).forEach(function (x) { facts.push([x.label, x.value]); });
     wrap.appendChild(h('div', { class: 'card ivhead' },
       h('div', { class: 'ivavatar', 'aria-hidden': 'true', text: initials(name) }),
-      h('div', { class: 'ivtitle' }, h('h2', { text: name }), h('p', { class: 'note', text: fmtDay(localDate(b.start)) + ' - ' + fmt12(b.start) + ' to ' + fmt12(b.end) + ' (Dubai)' })),
-      chip(statusLabel(b.status), statusKind(b.status)),
+      h('div', { class: 'ivtitle' }, h('h2', { text: name }), h('p', { class: 'note', text: fmtDay(localDate(b.start)) + ' - ' + fmt12(b.start) + ' to ' + fmt12(b.end) + ' (Dubai)' + (ivClientTime(b.start, d) ? '  |  Client time: ' + ivClientTime(b.start, d) : '') })),
+      ivNowBox(d), chip(statusLabel(b.status), statusKind(b.status)),
       h('div', { class: 'ivfacts' }, facts.map(function (f) { return h('div', { class: 'ivfact' }, h('small', { text: f[0] }), h('b', { text: f[1] })); }))));
     var list = h('div', { class: 'ivdocs' }, h('h3', { text: 'Documents' }));
     if (iv.docsErr) list.appendChild(h('p', { class: 'err', text: iv.docsErr }));
@@ -2315,6 +2330,37 @@
     if (!state.user || !(state.user.role === 'facilitator' || state.user.role === 'approver')) return; var ps = liveSession;
     api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { var n = x && Array.isArray(x.items) ? x.items.length : 0; if (ps === liveSession && state.user) alertOnRise('scores', n); if (n !== state.scoresWaiting) { state.scoresWaiting = n; var b = document.querySelector('nav.tabs button[data-tab="scores"]'); if (b) b.textContent = n > 0 ? 'Interviewer scores (' + n + ')' : 'Interviewer scores'; } }).catch(function () {});
   }
+  // ---- D-69 change password: forced for a temporary password (the interview@ login), otherwise from the top bar
+  function passwordView(forced) {
+    var setup = !!(state.user && state.user.needs_totp_setup);
+    var cur = h('input', { type: 'password', id: 'pw-cur', autocomplete: 'current-password', 'aria-label': 'Current password' });
+    var n1 = h('input', { type: 'password', id: 'pw-new', autocomplete: 'new-password', 'aria-label': 'New password' });
+    var n2 = h('input', { type: 'password', id: 'pw-new2', autocomplete: 'new-password', 'aria-label': 'Repeat the new password' });
+    var code = h('input', { type: 'text', id: 'pw-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', 'aria-label': '6-digit code from the authenticator app' });
+    var msg = h('p', { class: 'err', role: 'alert', id: 'pw-msg' });
+    var keyBox = h('code', { class: 'pwkey', id: 'pw-key', text: 'Loading your setup key...' });
+    var btn = h('button', { class: 'btn', type: 'button', id: 'pw-save', text: setup ? 'Finish setup' : 'Save new password', onclick: function () {
+      if (cur.value === '' || code.value.trim() === '') { msg.textContent = setup ? 'Enter the temporary password and the 6-digit code from the app.' : 'Enter your current password and the 6-digit code.'; return; }
+      if (n1.value.length < 12) { msg.textContent = 'The new password needs at least 12 characters.'; return; }
+      if (n1.value !== n2.value) { msg.textContent = 'The two new passwords do not match.'; return; }
+      btn.disabled = true; msg.textContent = '';
+      api('POST', '/ui/api/change-password', { current_password: cur.value, new_password: n1.value, totp: code.value.trim() }).then(function () { state.user.must_change_password = false; state.user.needs_totp_setup = false; state.changingPassword = false; toast(setup ? 'Setup finished. Use your new password and the app code from now on.' : 'Password changed.', 'ok'); render(); })
+        .catch(function (e) { btn.disabled = false; msg.textContent = (e && e.message) || 'This could not be saved.'; });
+    } });
+    var steps = setup ? h('ol', { class: 'pwsteps' },
+      h('li', null, h('strong', { text: 'Install Google Authenticator' }), ' on your phone (free): search "Google Authenticator" in the App Store or Google Play. Microsoft Authenticator also works.'),
+      h('li', null, 'Open the app, tap ', h('strong', { text: '+' }), ', then ', h('strong', { text: 'Enter a setup key' }), '. Account name: ', h('strong', { text: 'Command Center' }), '. Key: the code below. Type of key: ', h('strong', { text: 'Time based' }), '. Tap Add.'),
+      h('li', null, 'The app now shows a 6-digit code that changes every 30 seconds. Type the current one in the box below.')) : null;
+    var kids = [h('h1', { text: setup ? 'Set up your sign-in' : (forced ? 'Set your own password' : 'Change password') }),
+      h('p', { class: 'note', text: setup ? 'First sign-in. Two quick steps, then you can work: set up the code app, and choose your own password.' : (forced ? 'You signed in with a temporary password. Choose your own now. You cannot use the Command Center until you do.' : 'Enter your current password and a code from the authenticator app.') }), steps,
+      setup ? h('div', { class: 'pwkeybox' }, h('small', { text: 'Your setup key' }), keyBox, h('button', { class: 'btn secondary', type: 'button', text: 'Copy key', onclick: function () { var t = keyBox.getAttribute('data-key') || ''; if (t && navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Key copied.', 'ok'); }, function () {}); } })) : null,
+      h('label', { for: 'pw-code', text: setup ? 'Current 6-digit code shown in the app' : 'Code from the authenticator app' }), code,
+      h('label', { for: 'pw-cur', text: setup ? 'Temporary password you were given' : 'Current password' }), cur, h('label', { for: 'pw-new', text: 'Your new password (at least 12 characters)' }), n1, h('label', { for: 'pw-new2', text: 'Repeat the new password' }), n2,
+      msg, h('div', { class: 'ivsubmit' }, btn,
+        forced ? h('button', { class: 'btn secondary', type: 'button', text: 'Sign out', onclick: function () { api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } }) : h('button', { class: 'btn secondary', type: 'button', text: 'Cancel', onclick: function () { state.changingPassword = false; render(); } }))];
+    if (setup) api('GET', '/ui/api/totp-setup').then(function (r) { keyBox.setAttribute('data-key', r.secret); keyBox.textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); }).catch(function () { keyBox.textContent = 'The key could not be loaded. Reload the page.'; });
+    return h('div', { class: 'card pwcard' }, kids);
+  }
   function mainShell() {
     var u = state.user; var frozen = state.controls && (state.controls.bookings_enabled === false || state.controls.releases_enabled === false);
     var tabs = limited() ? [] : TABS.filter(function (t) { if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
@@ -2322,11 +2368,12 @@
       frozen ? h('div', { class: 'banner', role: 'alert', text: 'EMERGENCY FREEZE ACTIVE: new bookings' + (state.controls.releases_enabled === false ? ' and result releases are' : ' are') + ' disabled. Existing appointments are unaffected.' }) : null,
       warnBar(),
       window.PIC_ENV === 'live' ? null : h('div', { class: 'synth', text: 'DEVELOPMENT BUILD - synthetic data only. Assessment templates shown are clearly marked placeholders, not approved templates.' }),
-      h('header', { class: 'topbar' }, h('h1', { text: limited() ? 'Interviews' : 'Facilitator Command Center' }), worldClock(), h('span', { class: 'badge', text: u.display_name + ' - ' + u.role }),
+      h('header', { class: 'topbar' }, h('h1', { text: limited() ? 'Interviews' : 'Facilitator Command Center' }), limited() ? worldClock(IV_CLOCK) : worldClock(), h('span', { class: 'badge', text: limited() ? u.display_name : u.display_name + ' - ' + u.role }),
+        limited() ? h('button', { class: 'btn secondary', type: 'button', id: 'pw-open', text: 'Change password', onclick: function () { state.changingPassword = true; render(); } }) : null,
         limited() ? null : h('button', { class: 'btn secondary' + (tourSeen() ? '' : ' hint'), type: 'button', id: 'tour-btn', text: 'Tour', title: 'A two-minute guided tour', onclick: function () { if (window.PICTour) window.PICTour.start(); } }),
         h('button', { class: 'btn secondary', type: 'button', id: 'logout', text: 'Sign out', onclick: function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } })),
-      h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } }); })),
-      h('main', { id: 'main' }),
+      limited() ? null : h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } }); })),
+      h('main', { id: 'main', class: limited() ? 'solo' : '' }),
       limited() ? null : h('button', { class: 'btn floating-updates' + (live.unread ? ' has-unread' : ''), type: 'button', id: 'notifications-btn', text: 'Updates' + (live.unread ? ' (' + live.unread + ')' : ''), 'aria-haspopup': 'dialog', 'aria-label': 'Interview updates' + (live.unread ? ', ' + live.unread + ' unread' : ''), onclick: notificationsDialog }));
   }
   function renderMain() {
@@ -2345,6 +2392,7 @@
   function render() {
     root.textContent = '';
     if (!state.user) { root.appendChild(loginView()); return; }
+    if (state.user.must_change_password || state.user.needs_totp_setup || state.changingPassword) { root.appendChild(passwordView(!!(state.user.must_change_password || state.user.needs_totp_setup))); return; }
     root.appendChild(mainShell()); renderMain();
   }
   function snap() { return JSON.stringify([state.items, state.wide, state.tabData.results, (state.tabData.resItems || {}).items, state.tabData.resItems && state.tabData.resItems.freshness ? Math.floor(Date.parse(state.tabData.resItems.freshness.checked_at) / 60000) : 0, state.tabData.incidents, state.tabData.audit, state.tabData.report, state.notices, state.tabData.noticesAll, state.tabData.list_confirmations, state.tabData.list_offers]); }
