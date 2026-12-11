@@ -603,3 +603,40 @@ nav.tabs button[aria-selected=true] { background: linear-gradient(110deg, #17274
 .aira-alert-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .aira-alert-actions button { min-height: 36px; border-radius: 7px; border: 1px solid #fecaca; background: transparent; color: #fff; padding: 0 12px; font-weight: 600; cursor: pointer; }
 .aira-alert-actions button.primary { background: #fff; color: #7f1d1d; border-color: #fff; }
+
+/* D-68 interviewer workspace */
+.ivhome .seg { margin: 6px 0 12px; }
+.ivhome .ivday { margin: 14px 0 4px; font-size: 14px; color: var(--muted); }
+.ivrow { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.ivrow:first-of-type { border-top: 0; }
+.ivt { font-weight: 700; min-width: 84px; }
+.ivwho { flex: 1; min-width: 160px; }
+.ivw > .btn { margin-bottom: 10px; }
+.ivhead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ivavatar { width: 50px; height: 50px; border-radius: 50%; background: color-mix(in srgb, var(--brand, #2563eb) 22%, transparent); color: var(--fg); display: flex; align-items: center; justify-content: center; font-weight: 700; flex: 0 0 auto; }
+.ivtitle { flex: 1; min-width: 160px; } .ivtitle h2 { margin: 0; }
+.ivfacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; width: 100%; }
+.ivfact { background: var(--panel2); border-radius: 10px; padding: 8px 12px; } .ivfact small { display: block; color: var(--muted); font-size: 12px; } .ivfact b { font-weight: 600; }
+.ivsplit { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 14px; align-items: start; }
+.ivdocs h3, .ivview h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.ivdoc { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: var(--panel); display: flex; flex-direction: column; gap: 6px; }
+.ivdoc.on { border-color: var(--brand, #2563eb); background: color-mix(in srgb, var(--brand, #2563eb) 14%, transparent); }
+.ivpage { position: relative; border: 1px solid var(--line); border-radius: 10px; background: #fff; min-height: 420px; padding: 8px; overflow: hidden; }
+.ivframe { width: 100%; height: 70vh; border: 0; background: #fff; }
+.ivimg { max-width: 100%; display: block; margin: 0 auto; }
+.ivwm { position: absolute; right: 10px; bottom: 8px; font-size: 12px; color: #6b7280; pointer-events: none; background: rgba(255,255,255,.8); padding: 2px 6px; border-radius: 6px; }
+.ivcrit { display: grid; grid-template-columns: 210px minmax(0, 1fr) 70px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.ivcrit input[type=number] { width: 70px; text-align: center; }
+.ivtotal { display: flex; justify-content: space-between; align-items: center; background: var(--panel2); border-radius: 10px; padding: 10px 14px; margin: 8px 0 14px; }
+.ivnotes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ivnote { border-radius: 10px; padding: 10px 12px; border: 1px solid var(--line); } .ivnote h4 { margin: 0 0 2px; }
+.ivnote.internal { background: color-mix(in srgb, var(--warn) 14%, transparent); border-color: color-mix(in srgb, var(--warn) 45%, transparent); } .ivnote.client { background: color-mix(in srgb, var(--ok) 14%, transparent); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.ivnote textarea { width: 100%; min-height: 90px; box-sizing: border-box; }
+.ivsubmit { display: flex; align-items: center; gap: 12px; margin-top: 12px; } .ivsubmit .err { flex: 1; margin: 0; }
+.ivlocked { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-weight: 600; }
+@media (max-width: 480px) { .ivsplit { grid-template-columns: 1fr; } .ivcrit { grid-template-columns: 1fr; } }
+.ivaira-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .ivaira-head h3 { margin: 0; }
+.ivaira .ivcrit { grid-template-columns: 1fr 70px; }
+.ivaira .ivsubmit input[type=text] { flex: 1; }
+.ivhist { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; } .ivhist h4 { margin: 0 0 6px; }
+.ivhrow { display: flex; gap: 10px; padding: 5px 0; font-size: 13px; } .ivhrow .ivt { min-width: 150px; font-weight: 500; color: var(--muted); }
