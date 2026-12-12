@@ -113,6 +113,13 @@
     typedSso = ''; if (!canPasskey || !state.user || state.user.role !== 'approver') return; freshCode = typed ? { code: typed, at: Date.now() } : null;
     api('GET', '/ui/api/passkeys').then(function (x) { if (x && x.items && !x.items.length) passkeyDialog(); }).catch(function () {});
   }
+  // every text box grows to show all of its text, so nothing has to be scrolled inside a small box
+  var fitQueued = false;
+  function fitText(t) { if (!t.offsetParent && !t.offsetHeight) return; t.style.height = 'auto'; if (t.scrollHeight) { t.style.height = (t.scrollHeight + t.offsetHeight - t.clientHeight) + 'px'; t.style.overflowY = 'hidden'; } }
+  function fitAll() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(function () { fitQueued = false; var y = window.scrollY; var d = document.querySelector('.drawer'); var dy = d ? d.scrollTop : 0; Array.prototype.forEach.call(document.querySelectorAll('textarea'), fitText); window.scrollTo(0, y); if (d) d.scrollTop = dy; }); }
+  if (window.MutationObserver) new MutationObserver(fitAll).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'TEXTAREA') fitAll(); }, true);
+  document.addEventListener('toggle', fitAll, true); window.addEventListener('resize', fitAll);
   function passkeyDialog() {
     var old = document.getElementById('passkey-dialog'); if (old) old.remove();
     var list = h('div'); var msg = h('p', { class: 'err', role: 'alert' });

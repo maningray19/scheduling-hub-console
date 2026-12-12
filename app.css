@@ -703,3 +703,5 @@ main.solo { max-width: 1180px; margin: 0 auto; }
 }
 @media (max-width: 640px) { .login { margin-top: calc(12px + env(safe-area-inset-top)); } }
 .pkbtn { width: 100%; min-height: 46px; margin: 4px 0; }
+/* locked comments stay easy to read */
+textarea:disabled, textarea[readonly] { opacity: 1; color: var(--fg); -webkit-text-fill-color: var(--fg); }
