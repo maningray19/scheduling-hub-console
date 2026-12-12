@@ -1867,7 +1867,7 @@
     var methods = [['local', 'Login name']].concat(Object.keys(window.PIC_SSO || {}).map(function (c) { return [c, (window.PIC_SSO[c].label || c) + ' account']; }));
     var method = state.loginMethod && methods.some(function (m) { return m[0] === state.loginMethod; }) ? state.loginMethod : (methods.length > 1 ? methods[1][0] : 'local');
     var err = h('p', { class: 'err', id: 'login-err', role: 'alert' });
-    var email = h('input', { type: 'email', id: 'email', autocomplete: 'username', required: true }); var pw = h('input', { type: 'password', id: 'password', autocomplete: 'current-password', required: true });
+    var email = h('input', { type: 'email', id: 'email', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true }); var pw = h('input', { type: 'password', id: 'password', autocomplete: 'current-password', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true });
     var totp = h('input', { type: 'text', id: 'totp', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6' });
     var status = h('p', { class: 'note login-status', id: 'login-status', role: 'status' });
     var btn = h('button', { class: 'btn', type: 'submit', text: 'Sign in' }); var stage = '';
@@ -1879,7 +1879,7 @@
         : e instanceof TypeError ? 'Could not reach the service. Check your internet connection and try again.'
         : stage === 'company' ? 'Your e-mail or password was not accepted by the company login. Check them and try again.'
         : stage === 'companycode' ? 'The two-step code was not accepted. Type the newest code from your authenticator app.'
-        : method === 'local' ? 'Login name, password or code not accepted. Check them and type the newest code.'
+        : method === 'local' ? 'Login name or password not accepted. Signing in for the first time? Leave the code empty and paste the temporary password exactly as sent, without spaces. Otherwise type the newest code from your authenticator app.'
         : 'Your login is correct, but the 6-digit code was not accepted. In your authenticator app use the entry "Scheduling Hub", make sure the phone clock is set to automatic, and type the newest code.';
       (stage === 'company' ? pw : totp).focus();
     }
@@ -2394,9 +2394,9 @@
   // ---- D-69 change password: forced for a temporary password (the interview@ login), otherwise from the top bar
   function passwordView(forced) {
     var setup = !!(state.user && state.user.needs_totp_setup);
-    var cur = h('input', { type: 'password', id: 'pw-cur', autocomplete: 'current-password', 'aria-label': 'Current password' });
-    var n1 = h('input', { type: 'password', id: 'pw-new', autocomplete: 'new-password', 'aria-label': 'New password' });
-    var n2 = h('input', { type: 'password', id: 'pw-new2', autocomplete: 'new-password', 'aria-label': 'Repeat the new password' });
+    var cur = h('input', { type: 'password', id: 'pw-cur', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', autocomplete: 'current-password', 'aria-label': 'Current password' });
+    var n1 = h('input', { type: 'password', id: 'pw-new', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', autocomplete: 'new-password', 'aria-label': 'New password' });
+    var n2 = h('input', { type: 'password', id: 'pw-new2', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', autocomplete: 'new-password', 'aria-label': 'Repeat the new password' });
     var code = h('input', { type: 'text', id: 'pw-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', 'aria-label': '6-digit code from the authenticator app' });
     var msg = h('p', { class: 'err', role: 'alert', id: 'pw-msg' });
     var keyBox = h('code', { class: 'pwkey', id: 'pw-key', text: 'Loading your setup key...' });
