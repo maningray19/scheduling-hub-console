@@ -225,10 +225,10 @@
   {
    "id": "interviewer-portal",
    "title": "New: interviewer and facilitator together",
-   "summary": "A short, fun video: the interviewer scores, the facilitator checks, edits with a reason and sends. Includes the live lock so nobody scores twice. About 2.5 minutes, English.",
+   "summary": "A short, fun video: the interviewer scores, the facilitator checks, edits with a reason and sends. Includes the live lock so nobody scores twice. About 2 minutes, English.",
    "file": "interviewer-and-facilitator.mp4",
    "poster": "interviewer-and-facilitator.png",
-   "minutes": 3
+   "minutes": 2
   }
  ]
 }
