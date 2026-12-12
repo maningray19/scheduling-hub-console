@@ -800,3 +800,4 @@ nav.tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px rgba(82, 219, 197,
 .advcell.good strong { color: var(--ok, #2fbf71); } .advcell.bad strong { color: var(--bad, #e5484d); } .advcell.wait strong { color: var(--warn, #f5a524); }
 .advcard .btn { width: 100%; min-height: 40px; }
 @media (prefers-reduced-motion: no-preference) { .entering .advcard { animation: accin .45s ease both; } .entering .advcard .accpart { animation: accgrow .9s cubic-bezier(.2, .8, .2, 1) both; transform-origin: left; } }
+.outcomes { display: grid; gap: 8px; margin-top: 8px; } .outcomes .btn { min-height: 46px; width: 100%; }

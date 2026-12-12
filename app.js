@@ -2449,10 +2449,15 @@
     return h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', id: 'tk-approve', text: 'Approve take-over', onclick: decide(true) }), h('button', { class: 'btn secondary', type: 'button', id: 'tk-refuse', text: 'Refuse', onclick: decide(false) }));
   }
   function stepsCard(b, dr) {
+    // an interview that did not take place has no steps left: say so instead of leaving a half-done list
+    if (dr.ivScore && !isHistory(b) && ['no_show', 'not_completed', 'cancelled'].indexOf(b.status) >= 0) {
+      var who0 = b.company === 'RGAB' ? 'counselor' : 'advisor';
+      return h('div', { class: 'card stepscard' }, h('h3', { text: 'This interview did not take place' }), h('p', { class: 'nextstep', role: 'status', text: (b.status === 'no_show' ? 'The client did not attend.' : b.status === 'not_completed' ? 'It started but was not finished.' : 'It was cancelled.') + ' No score and no result are needed. It is not counted as attended.' }), h('p', { class: 'note', text: 'If the client wants another time, the ' + who0 + ' books it in ' + b.company + '.' }));
+    }
     var st = staffSteps(b, dr); if (!st) return null; var adv = b.company === 'RGAB' ? 'Counselor' : 'advisor'; var msg = h('p', { class: 'err', role: 'alert' });
     var card = h('div', { class: 'card stepscard' }, h('h3', { text: 'What to do, step by step' }));
     var done = [st.held, st.scored, st.checked, st.rank >= 2, st.rank >= 3, st.rank >= 5]; var now = done.indexOf(false);
-    var boxes = [stepBox(1, 'Mark the interview completed', 'Press it when the interview is over.'),
+    var boxes = [stepBox(1, st.held ? 'The interview took place' : 'What happened in the interview?', st.held ? 'Marked completed.' : 'Press one, after the interview time.'),
       stepBox(2, 'Get the score', st.score ? 'The interviewer has sent the score.' : st.tk && st.tk.status === 'approved' ? 'Take-over approved by ' + st.tk.decided_by + '. Enter the grades in the grading form below.' : st.boss ? 'No score from the interviewer yet. As Super Admin you may enter the grades yourself.' : 'The interviewer gives the score. If the interviewer cannot, ask to take over: the Super Admin must approve.'),
       stepBox(3, 'Check the score and note', 'Read the grades and the note below, correct them if needed, then confirm.'),
       stepBox(4, 'Submit the assessment', 'Press "Submit assessment" below.'),
@@ -2460,7 +2465,15 @@
       stepBox(6, 'Release the result', 'Opens when the ' + adv + ' has confirmed.')];
     boxes.forEach(function (bx, i) { stepSet(bx, done[i] ? 'done' : i === now ? 'now' : 'wait', 'Finish step ' + (now + 1) + ' first.'); card.appendChild(bx); });
     function toButton(i, action, label) { boxes[i].appendChild(h('button', { class: 'btn', type: 'button', text: label, onclick: function () { var x = document.querySelector('.drawer [data-action="' + action + '"]') || document.querySelector('.drawer #' + action); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; } })); }
-    if (now === 0) toButton(0, 'complete_interview', 'Mark interview completed');
+    if (now === 0) {
+      var press = function (action) { var x = document.querySelector('.drawer [data-action="' + action + '"]'); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; };
+      var started = function () { if (Date.parse(b.start) <= Date.now()) return true; msg.textContent = 'The interview time has not started yet.'; return false; };
+      boxes[0].appendChild(h('div', { class: 'outcomes' },
+        h('button', { class: 'btn', type: 'button', id: 'step-completed', text: 'It took place: mark completed', onclick: function () { if (started()) press('complete_interview'); } }),
+        h('button', { class: 'btn secondary', type: 'button', id: 'step-noshow', text: 'Client did not attend', onclick: function () { if (!started()) return; askDialog({ title: 'Client did not attend', text: 'Mark this interview as no-show? No score or result will be made for it.', kind: 'confirm' }).then(function (ok) { if (ok) press('mark_no_show'); }); } }),
+        h('button', { class: 'btn secondary', type: 'button', id: 'step-unfinished', text: 'Started but not finished', onclick: function () { if (started()) press('mark_not_completed'); } })));
+      boxes[0].appendChild(h('p', { class: 'note', text: 'Cancelled or moved to another time? The ' + adv.toLowerCase() + ' does that in ' + b.company + ', and it changes here by itself. Client cannot use Zoom? Use "Manual interview / verification" further down.' }));
+    }
     if (now === 1) {
       if (st.tk && st.tk.status === 'pending') { boxes[1].appendChild(h('p', { class: 'note', text: 'Waiting for the Super Admin. Asked by ' + st.tk.by + ': ' + st.tk.reason })); }
       else if (!st.boss) {
