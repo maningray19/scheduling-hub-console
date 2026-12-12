@@ -108,17 +108,24 @@
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, attestation: 'none', timeout: 120000 } });
     }).then(function (c) { var r = c.response; return api('POST', '/ui/api/passkey/register', { id: b64u(c.rawId), client_data: b64u(r.clientDataJSON), authenticator_data: b64u(r.getAuthenticatorData()), public_key: b64u(r.getPublicKey()), label: label }); });
   }
+  var typedSso = ''; var freshCode = null;   // the code just used to sign in, kept for a few seconds so it need not be typed again to add Face ID
+  function offerPasskey(typed) {
+    typedSso = ''; if (!canPasskey || !state.user || state.user.role !== 'approver') return; freshCode = typed ? { code: typed, at: Date.now() } : null;
+    api('GET', '/ui/api/passkeys').then(function (x) { if (x && x.items && !x.items.length) passkeyDialog(); }).catch(function () {});
+  }
   function passkeyDialog() {
     var old = document.getElementById('passkey-dialog'); if (old) old.remove();
     var list = h('div'); var msg = h('p', { class: 'err', role: 'alert' });
-    var code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', id: 'pk-code', 'aria-label': '6-digit code', placeholder: '6-digit code' });
+    var code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', id: 'pk-code', 'aria-label': 'Code from your authenticator app', placeholder: 'Code from your app' });
+    if (freshCode && Date.now() - freshCode.at < 45000) code.value = freshCode.code;
+    var help = h('p', { class: 'note', id: 'pk-help', text: code.value ? 'Your sign-in code is already filled in. Just press the button, then use Face ID, Touch ID or Windows Hello.' : 'Do not make up a number. Open your authenticator app and type the 6 numbers it shows now for Command Center, the same code you sign in with. You do this once.' });
     var name = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Windows/.test(navigator.userAgent) ? 'Windows PC' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'This device';
     function load() { api('GET', '/ui/api/passkeys').then(function (x) { list.textContent = ''; if (!x.items.length) list.appendChild(h('p', { class: 'note', text: 'No passkey yet.' }));
       x.items.forEach(function (k) { list.appendChild(h('div', { class: 'ivrow' }, h('strong', { text: k.label }), h('span', { class: 'note', text: ' added ' + localDate(k.created_at) + (k.last_used_at ? ', last used ' + localDate(k.last_used_at) : '') }), h('button', { class: 'btn secondary', type: 'button', text: 'Remove', onclick: function () { api('POST', '/ui/api/passkeys/remove', { id: k.id }).then(load).catch(function (e) { msg.textContent = e.message; }); } }))); }); }).catch(function (e) { msg.textContent = e.message; }); }
-    var add = h('button', { class: 'btn', type: 'button', id: 'pk-add', text: 'Add a passkey on this ' + name, onclick: function () { if (!/^[0-9]{6}$/.test(code.value.trim())) { msg.textContent = 'Type the 6-digit code first.'; return; } add.disabled = true; msg.textContent = '';
-      passkeyAdd(code.value.trim(), name).then(function () { code.value = ''; add.disabled = false; toast('Passkey added. Next time press Sign in with passkey.', 'ok'); load(); }).catch(function (e) { add.disabled = false; msg.textContent = e && e.name === 'NotAllowedError' ? 'Cancelled. Press the button to try again.' : (e && e.message) || 'The passkey could not be added.'; }); } });
+    var add = h('button', { class: 'btn', type: 'button', id: 'pk-add', text: 'Add a passkey on this ' + name, onclick: function () { if (!/^[0-9]{6}$/.test(code.value.trim())) { msg.textContent = 'Type the 6 numbers from your authenticator app first.'; return; } add.disabled = true; msg.textContent = '';
+      passkeyAdd(code.value.trim(), name).then(function () { code.value = ''; add.disabled = false; toast('Passkey added. Next time press Sign in with passkey.', 'ok'); load(); }).catch(function (e) { add.disabled = false; code.value = ''; freshCode = null; help.textContent = 'Open your authenticator app and type the 6 numbers it shows now for Command Center.'; msg.textContent = e && e.name === 'NotAllowedError' ? 'Cancelled. Press the button to try again.' : (e && e.message) || 'The passkey could not be added.'; }); } });
     var dlg = h('dialog', { id: 'passkey-dialog' }, h('h2', { text: 'Passkey sign-in' }), h('p', { class: 'note', text: 'Sign in with Face ID, Touch ID or Windows Hello. No password and no authenticator code.' }), list,
-      canPasskey ? h('div', { class: 'ivsubmit' }, code, add) : h('p', { class: 'err', text: 'This browser does not support passkeys.' }), msg, h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } }));
+      canPasskey ? h('div', null, help, h('div', { class: 'ivsubmit' }, code, add)) : h('p', { class: 'err', text: 'This browser does not support passkeys.' }), msg, h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } }));
     document.body.appendChild(dlg); dlg.showModal(); load();
   }
   function refreshPage() { var typed = [].some.call(document.querySelectorAll('textarea'), function (t) { return !t.disabled && t.value.trim() !== ''; }); if (!typed || window.confirm('Refresh now? Anything typed and not yet saved will be lost.')) location.reload(); }
@@ -1963,7 +1970,7 @@
     }
     var form = h('form', { class: 'login', onsubmit: function (ev) {
       ev.preventDefault(); err.textContent = ''; stage = method === 'local' ? 'core' : 'company'; busy(true, method === 'local' ? 'Signing in...' : 'Checking your login...');
-      if (method === 'local') { api('POST', '/ui/api/login', { email: email.value, password: pw.value, totp: totp.value }).then(function () { return init(); }).catch(fail); return; }
+      if (method === 'local') { var typed = totp.value.trim(); api('POST', '/ui/api/login', { email: email.value, password: pw.value, totp: totp.value }).then(function () { return init(); }).then(function () { offerPasskey(typed); }).catch(fail); return; }
       var cfg = window.PIC_SSO[method];
       // password goes only to the company's own login service, never to this application's server
       var H = { apikey: cfg.key, 'content-type': 'application/json' };
@@ -1981,8 +1988,8 @@
           });
         });
       }
-      step.then(function (j) { var own = !cfg.mfa || j.password_only; stage = 'core'; status.textContent = 'Your login is accepted. Opening the Command Center...'; return api('POST', '/ui/api/login-sso', { company: method, token: j.access_token, totp: own ? totp.value : undefined }); })
-        .then(function () { return init(); }).catch(fail);
+      step.then(function (j) { var own = !cfg.mfa || j.password_only; stage = 'core'; status.textContent = 'Your login is accepted. Opening the Command Center...'; typedSso = own ? totp.value.trim() : ''; return api('POST', '/ui/api/login-sso', { company: method, token: j.access_token, totp: own ? totp.value : undefined }); })
+        .then(function () { return init(); }).then(function () { offerPasskey(typedSso); }).catch(fail);
     } }, h('h1', { text: 'Facilitator Command Center' }), h('p', { text: 'Private. Authorised facilitator and management only.' }),
       canPasskey ? h('button', { class: 'btn pkbtn', type: 'button', id: 'pk-login', text: 'Sign in with passkey (Face ID or Windows Hello)', onclick: function (ev) { var x = ev.currentTarget; x.disabled = true; err.textContent = ''; passkeySignIn().then(function () { return init(); }).catch(function (e) { x.disabled = false; err.textContent = e && e.name === 'NotAllowedError' ? 'Passkey sign-in was cancelled.' : e && e.status === 401 ? 'This passkey is not accepted. Sign in with your password, then add it again.' : (e && e.message) || 'Passkey sign-in did not work.'; }); } }) : null,
       canPasskey ? h('p', { class: 'note', text: 'Super Admin only. Add your passkey once, after signing in, with the Passkey button at the top.' }) : null,
