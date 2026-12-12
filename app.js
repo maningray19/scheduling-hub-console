@@ -48,6 +48,47 @@
     try { var base = window.PIC_API_BASE || ''; var h = { 'content-type': 'application/json', 'x-pic-csrf': '1' }; var tk = base ? getToken() : null; if (tk) h.authorization = 'Bearer ' + tk;
       fetch(base + '/ui/api/ui-problem', { method: 'POST', credentials: base ? 'omit' : 'same-origin', headers: h, body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) { /* reporting must never disturb the screen */ }
   }
+  /* D-72: display tidy-up. Names, job titles, programs and countries are typed by sales in the company systems, often in small letters or with typos.
+     Here they are shown in proper English: capital letters fixed and obvious spelling slips corrected against a word list. Display only: the company record is never changed. */
+  var TIDY_WORDS = ('crane operator driver welder mechanic electrician technician engineer supervisor foreman carpenter plumber painter mason helper laborer labourer cook chef waiter waitress cleaner security guard nurse caregiver accountant manager assistant warehouse forklift heavy equipment construction steel fixer rigger scaffolder pipe fitter hvac receptionist cashier sales barista housekeeper housekeeping farm worker general kitchen bus truck delivery machine machinist factory production maintenance safety officer inspector surveyor draftsman designer tailor hairdresser massage therapist beautician baker butcher auto aircon air conditioning excavator bulldozer loader backhoe grader tractor trailer packer picker stocker storekeeper cargo loading operations operation mining miner driller blaster concrete formwork reinforcement bar bender tile tiler plasterer roofer glazier insulator ironworker sheet metal fabricator cnc lathe milling grinder assembler quality control analyst clerk secretary administrator administration coordinator executive director owner agent consultant teacher instructor trainer student cleaner janitor gardener landscaper greenhouse harvester picker fruit vegetable berry dairy poultry fisherman seaman deckhand sailor captain pilot stewardess steward attendant bartender dishwasher porter bellboy concierge lifeguard babysitter nanny maid driver chauffeur courier rider mover installer repairman electrician wireman lineman cable splicer solar panel wind turbine boiler pressure vessel nde ndt painter coater sandblaster welder fitter pipefitter shipyard marine offshore oil gas refinery plant process chemical operator laborer skilled unskilled semi professional senior junior head chief lead leadman charge hand apprentice trainee intern').split(/\s+/);
+  var TIDY_COUNTRIES = ('Afghanistan Albania Algeria Andorra Angola Argentina Armenia Australia Austria Azerbaijan Bahrain Bangladesh Belarus Belgium Bosnia Brazil Brunei Bulgaria Cambodia Canada Chile China Colombia Croatia Cyprus Czechia Denmark Egypt Estonia Ethiopia Finland France Georgia Germany Ghana Greece Hungary Iceland India Indonesia Iran Iraq Ireland Israel Italy Japan Jordan Kazakhstan Kenya Korea Kuwait Latvia Lebanon Libya Liechtenstein Lithuania Luxembourg Malaysia Malta Mexico Moldova Monaco Montenegro Morocco Nepal Netherlands Zealand Nigeria Norway Oman Pakistan Philippines Poland Portugal Qatar Romania Russia Rwanda Saudi Arabia Serbia Singapore Slovakia Slovenia Spain Sweden Switzerland Syria Taiwan Thailand Tunisia Turkey Ukraine Emirates Kingdom States Uzbekistan Vietnam Yemen Zambia Zimbabwe Macedonia Kosovo Isle Man Faroe Islands Cayman Maldives Mauritius Seychelles Tanzania Uganda Sudan').split(/\s+/);
+  var TIDY_VOCAB = {}; TIDY_WORDS.concat(TIDY_COUNTRIES).forEach(function (w) { TIDY_VOCAB[w.toLowerCase()] = w.toLowerCase(); });
+  function tidyDist(a, b) { var m = a.length, n = b.length, d = [], i, j; for (i = 0; i <= m; i++) { d[i] = [i]; } for (j = 0; j <= n; j++) d[0][j] = j;
+    for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) { var c = a[i - 1] === b[j - 1] ? 0 : 1; d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); }
+    return d[m][n]; }
+  function tidyFixWord(w) {   // w is lower case letters only
+    if (w.length < 4 || TIDY_VOCAB[w]) return w; var max = w.length >= 8 ? 2 : 1, best = null, bd = 99, tie = false;
+    Object.keys(TIDY_VOCAB).forEach(function (v) { if (Math.abs(v.length - w.length) > max || v[0] !== w[0] && v.length < 6) return; var x = tidyDist(w, v); if (x < bd) { bd = x; best = v; tie = false; } else if (x === bd && v !== best) tie = true; });
+    return best && bd <= max && !tie ? best : w; }
+  function tidyCap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+  function tidyText(s, spell) {   // job position, program, country: small letters to Title Case, slips corrected
+    if (typeof s !== 'string' || !s.trim()) return s;
+    return s.replace(/\s+/g, ' ').trim().split(' ').map(function (word) {
+      if (/^[A-Z]{2,5}$/.test(word) && !/[a-z]/.test(word)) return word;   // CNC, HVAC, UAE
+      return word.split(/([\/\-(),&])/).map(function (p) { if (!/^[A-Za-z]+$/.test(p)) return p; if (/[a-z]/.test(p) && /[A-Z]/.test(p.slice(1))) return p; var l = p.toLowerCase(); if (spell) l = tidyFixWord(l); return /^(and|of|the|for|in|at|to|a|an|or)$/.test(l) && p !== word ? l : tidyCap(l); }).join('');
+    }).join(' ');
+  }
+  function tidyName(s) {   // people: Florencio Anaya Jr, Maria dela Cruz, John O'Brien, Ana-Marie Lopez
+    if (typeof s !== 'string' || !s.trim()) return s;
+    return s.replace(/\s+/g, ' ').trim().split(' ').map(function (word, idx) {
+      if (/[a-z]/.test(word) && /[A-Z]/.test(word.slice(1))) return word;   // McDonald, DeLeon: someone typed it on purpose
+      var l = word.toLowerCase().replace(/[^a-z.'\-]/g, function (c) { return c; });
+      if (/^(jr|sr)\.?$/.test(l)) return tidyCap(l.replace('.', '')) + (l.slice(-1) === '.' ? '.' : '');
+      if (/^(ii|iii|iv|vi|vii|viii)$/.test(l)) return l.toUpperCase();
+      if (idx > 0 && /^(de|del|da|van|von|bin|bint|al|la|di|du|y)$/.test(l)) return l;
+      return l.split(/([\-'])/).map(function (p) { if (!/^[a-z]/.test(p)) return p; if (/^mc[a-z]{2,}$/.test(p)) return 'Mc' + tidyCap(p.slice(2)); return tidyCap(p); }).join('');
+    }).join(' ');
+  }
+  var TIDY_INFO = { 'job position': 'text', 'position': 'text', 'program applied': 'text', 'country applied': 'text', 'nationality': 'text' };
+  function tidyPayload(j) {   // walks an API answer and tidies the display fields in place
+    if (!j || typeof j !== 'object') return j;
+    if (Array.isArray(j)) { j.forEach(tidyPayload); return j; }
+    Object.keys(j).forEach(function (k) { var v = j[k];
+      if (typeof v === 'string') { if (k === 'client_name') j[k] = tidyName(v); else if (k === 'job_position' || k === 'program_applied') j[k] = tidyText(v, true); else if (k === 'country_applied') j[k] = tidyText(v, true); }
+      else if (v && typeof v === 'object') tidyPayload(v); });
+    if (typeof j.label === 'string' && typeof j.value === 'string' && TIDY_INFO[j.label.trim().toLowerCase()]) j.value = tidyText(j.value, true);
+    return j;
+  }
   function api(method, path, body, requestOptions) {
     var t0 = Date.now(); var failed = null;
     var requestUser = state.user; var requestSession = typeof liveSession === 'number' ? liveSession : 0;
@@ -70,7 +111,7 @@
         if (path === '/ui/api/logout' && base) setToken(null);
         if (r.status === 401 && path !== '/ui/api/login' && state.user === requestUser && (typeof liveSession !== 'number' || liveSession === requestSession)) { if (typeof endSession === 'function') endSession(); else state.user = null; render(); }
         if (!r.ok) { var e = new Error((j && j.error && j.error.message) || 'Request failed'); e.code = j && j.error && j.error.code; e.status = r.status; throw e; }
-        return j;
+        return typeof tidyPayload === 'function' ? tidyPayload(j) : j;
       });
     }).catch(function (e) {
       failed = e && e.status ? e.status : (expired ? 'timeout' : 'network');
