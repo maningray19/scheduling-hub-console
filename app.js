@@ -2475,14 +2475,16 @@
     note = h('textarea', { 'aria-label': 'Internal note', placeholder: 'At least 10 characters', disabled: locked || blocked }); note.value = f.note || ''; note.addEventListener('input', function () { f.note = note.value; msg.textContent = ''; queueDraft(); gate(); });
     fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked || blocked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; queueDraft(); });
     sec2.appendChild(h('div', { class: 'ivnotes' },
-      h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note' }), h('p', { class: 'note', text: 'Staff only. The client never sees this. Required.' }), note),
-      h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Optional. The facilitator can fix the wording before the result is sent.' }), fb)));
+      h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note' }), h('p', { class: 'note', text: 'For staff only: what you really observed. The client never sees this. Required.' }), note, bigButton(note, 'Internal note (staff only)')),
+      h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Words for the client: polite, what was good and what to improve. Do not copy the internal note. Optional.' }), fb, bigButton(fb, 'Feedback for the client'))));
+    sec2.appendChild(copyWatch(note, fb));
     if (locked) sec3.appendChild(h('p', { class: 'ivlocked', text: 'Submitted and locked. The facilitator reviews it and sends the result. If something is wrong, tell the facilitator.' }));
     else {
       btn = h('button', { class: 'btn', type: 'button', id: 'iv-submit', text: 'Submit score and note', disabled: blocked, onclick: function () {
         if (iv.busy || iv.blocked) return;
         for (var i = 0; i < crit.length; i++) if (!f.touched[crit[i].id]) { msg.textContent = 'Score ' + crit[i].label + ' first.'; return; }
         if ((f.note || '').trim().length < 10) { msg.textContent = 'Add an internal note of at least 10 characters.'; return; }
+        if (sameText(f.note, f.fb)) { msg.textContent = COPY_WARNING; return; }
         iv.busy = true; btn.textContent = 'Submitting...';
         clearTimeout(iv.draftT); iv.draftT = null; iv.draftFlush = null; api('POST', '/ui/api/interviewer/interview/' + b.id + '/score', { grades: f.grades, note: f.note.trim(), client_feedback: (f.fb || '').trim() }).then(function () { iv.busy = false; toast('Score submitted and locked.', 'ok'); ivOpen(b.id); })
           .catch(function (e) { iv.busy = false; btn.textContent = 'Submit score and note'; msg.textContent = e && e.status === 409 ? 'This interview already has a score. Reload it.' : (e && e.message) || 'The score could not be saved. Try again.'; });
@@ -2511,6 +2513,29 @@
     var e = dr.edit; if (!e || e.mine) return null;
     return h('div', { class: 'banner lockbanner', role: 'alert' }, h('strong', { text: e.role === 'interviewer' ? 'The interviewer is scoring this interview right now' : (e.by || 'Someone') + ' is editing this score right now' }), h('span', { text: ' (since ' + fmt12(e.since) + '). Do not score or edit it: the page updates by itself and unlocks when they finish.' }));
   }
+  var COPY_WARNING = 'The client feedback is a copy of the internal note. Write it for the client in your own words, or leave it empty.';
+  function sameText(a, b) { var n = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, ''); }; return !!n(a) && n(a) === n(b); }
+  // a full-screen page for reading or writing one comment
+  function bigButton(area, title) {
+    return h('button', { class: 'btn secondary bigbtn', type: 'button', text: area.disabled ? 'Read on big screen' : 'Write on big screen', onclick: function () {
+      var big = h('textarea', { class: 'bigarea', 'aria-label': title }); big.value = area.value; big.readOnly = !!area.disabled;
+      var dlg = h('dialog', { class: 'bigdlg' }, h('h2', { text: title }), big, h('button', { class: 'btn', type: 'button', text: area.disabled ? 'Close' : 'Done', onclick: function () { if (!area.disabled) { area.value = big.value; area.dispatchEvent(new Event('input', { bubbles: true })); } dlg.close(); dlg.remove(); } }));
+      document.body.appendChild(dlg); dlg.showModal(); if (!area.disabled) big.focus();
+    } });
+  }
+  function copyWatch(note, fb) { var w = h('p', { class: 'err copywarn', role: 'alert' }); function check() { w.textContent = sameText(note.value, fb.value) ? COPY_WARNING : ''; } note.addEventListener('input', check); fb.addEventListener('input', check); check(); return w; }
+  // On Hold: the facilitator tells the advisor and asks the client for a video CV; the Core only records that it was done, nothing is sent
+  function holdBox(b, dr, word) {
+    if (word !== 'On Hold') return null; var r = dr.ivScore || {}; var adv = b.company === 'RGAB' ? 'Counselor' : 'advisor'; var d = b.details || {};
+    var box = h('div', { class: 'holdbox' }, h('h4', { text: 'Result is On Hold: follow up' }));
+    if (r.hold) { box.appendChild(h('p', { text: 'Done by ' + r.hold.by + ' on ' + localDate(r.hold.at) + '.' })); return box; }
+    var text = 'Hello, the interview result for ' + (d.client_name || 'your client') + (d.job_position ? ' (' + d.job_position + ')' : '') + ' is On Hold. Please ask the client to send a video CV, and let me know when it is in.';
+    box.appendChild(h('ol', null, h('li', { text: 'Tell the ' + adv + (d.advisor_name ? ', ' + d.advisor_name : '') + '.' }), h('li', { text: 'Ask the client for a video CV through the ' + adv + '.' }), h('li', { text: 'Press Done below.' })));
+    var msg = h('p', { class: 'err', role: 'alert' });
+    box.appendChild(h('div', { class: 'ivsubmit' }, h('button', { class: 'btn secondary', type: 'button', text: 'Copy message for the ' + adv, onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast('Copied. Paste it to the ' + adv + '.', 'ok'); }).catch(function () { msg.textContent = text; }); else msg.textContent = text; } }),
+      h('button', { class: 'btn', type: 'button', id: 'hold-done', text: 'Done: video CV requested', onclick: function () { api('POST', '/ui/api/booking/' + b.id + '/hold-followup', {}).then(function () { return api('GET', '/ui/api/booking/' + b.id + '/interviewer-score'); }).then(function (rr) { dr.ivScore = rr; softRender(); }).catch(function (e) { msg.textContent = (e && e.message) || 'This could not be saved.'; }); } })));
+    box.appendChild(msg); return box;
+  }
   function ivAiraCard(dr) {
     var r = dr.ivScore; if (!r || !r.score) return null; var s = r.score; var crit = r.criteria || []; var gs = staffSteps(dr.b, dr); var sent = !!s.sent_to_company || !!(dr.edit && !dr.edit.mine) || !!(gs && !gs.held); var max = crit.reduce(function (a, c) { return a + c.max; }, 0);
     var card = h('div', { class: 'card ivaira' }, h('div', { class: 'ivaira-head' }, h('h3', { text: "Interviewer's score" }), chip(sent ? 'Sent to the company' : (s.version > 1 ? 'Edited - waiting for you' : 'Waiting for you'), sent ? 'ok' : 'warn')),
@@ -2520,12 +2545,24 @@
     var totEl = h('strong', { text: String(s.total) }); var wordEl = h('span', { class: 'chip' });
     function tot() { var t = 0; crit.forEach(function (c) { t += vals[c.id] || 0; }); totEl.textContent = String(t); var w = ivResultWord(t, max); wordEl.textContent = 'Result: ' + w; wordEl.className = 'chip ' + ivChipKind(w); }
     card.appendChild(h('div', { class: 'ivtotal' }, h('span', null, 'Total ', totEl, ' / ' + max), wordEl)); tot();
-    var note = h('textarea', { 'aria-label': 'Internal note', disabled: sent }); note.value = s.note || ''; var fb = h('textarea', { 'aria-label': 'Feedback for the client', disabled: sent }); fb.value = s.client_feedback || '';
-    card.appendChild(h('div', { class: 'ivnotes' }, h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note (staff only)' }), note), h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Kept here for you. It reaches the client only if the company\'s result e-mail supports it.' }), fb)));
+    var others = !!(dr.edit && !dr.edit.mine); var note = h('textarea', { 'aria-label': 'Internal note', disabled: others }); note.value = s.note || ''; var fb = h('textarea', { 'aria-label': 'Feedback for the client', disabled: others }); fb.value = s.client_feedback || '';
+    card.appendChild(h('div', { class: 'ivnotes' }, h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note (staff only)' }), note, bigButton(note, 'Internal note (staff only)')), h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Kept here for you. It reaches the client only if the company\'s result e-mail supports it.' }), fb, bigButton(fb, 'Feedback for the client'))));
+    card.appendChild(copyWatch(note, fb));
+    var hb = holdBox(dr.b, dr, ivResultWord(s.total, max)); if (hb) card.appendChild(hb);
+    if (sent && !others) {
+      var why2 = h('input', { type: 'text', maxlength: '200', placeholder: 'Reason for the change (optional, recorded)', 'aria-label': 'Reason for the comment change' }); var msg2 = h('p', { class: 'err', role: 'alert' });
+      card.appendChild(h('p', { class: 'note', text: 'The scores are locked because they were sent. You can still correct the two comments here. This changes the Command Center copy only, not the text already sent to the company.' }));
+      card.appendChild(h('div', { class: 'ivsubmit' }, why2, h('button', { class: 'btn', type: 'button', id: 'save-comments', text: 'Save comments', onclick: function () {
+        if ((note.value || '').trim().length < 10) { msg2.textContent = 'The internal note needs at least 10 characters.'; return; }
+        if (sameText(note.value, fb.value)) { msg2.textContent = COPY_WARNING; return; }
+        api('POST', '/ui/api/booking/' + dr.b.id + '/interviewer-score/comments', { note: note.value.trim(), client_feedback: (fb.value || '').trim(), reason: why2.value.trim() }).then(function () { toast('Comments saved. The change is in the history.', 'ok'); return api('GET', '/ui/api/booking/' + dr.b.id + '/interviewer-score'); }).then(function (rr) { dr.ivScore = rr; softRender(); }).catch(function (e) { msg2.textContent = (e && e.message) || 'The change could not be saved.'; });
+      } }))); card.appendChild(msg2);
+    }
     if (!sent) {
       var reason = h('input', { type: 'text', maxlength: '200', placeholder: 'Reason for the change (optional, recorded)', 'aria-label': 'Reason for the change' }); var msg = h('p', { class: 'err', role: 'alert' });
       var save = h('button', { class: 'btn', type: 'button', text: 'Save changes', onclick: function () {
         if ((note.value || '').trim().length < 10) { msg.textContent = 'The internal note needs at least 10 characters.'; return; }
+        if (sameText(note.value, fb.value)) { msg.textContent = COPY_WARNING; return; }
         save.disabled = true; api('POST', '/ui/api/booking/' + dr.b.id + '/interviewer-score/edit', { grades: vals, note: note.value.trim(), client_feedback: (fb.value || '').trim(), reason: reason.value.trim() }).then(function () { toast('Score updated. The change is in the history.', 'ok'); dr.ivApplied = false; delete gradeMemo[dr.b.id]; return api('GET', '/ui/api/booking/' + dr.b.id + '/interviewer-score'); })
           .then(function (rr) { dr.ivScore = rr; applyIvPrefill(dr); softRender(); }).catch(function (e) { save.disabled = false; msg.textContent = (e && e.message) || 'The change could not be saved.'; });
       } });
@@ -2554,7 +2591,9 @@
     var card = h('div', { class: 'card' }, live.length ? h('div', { class: 'banner lockbanner', role: 'status' }, h('strong', { text: 'Being scored now: ' }), live.map(function (x) { return h('span', { class: 'lockitem' }, (x.client_name || 'An interview') + ' (' + x.company + ') by ' + (x.role === 'interviewer' ? 'the interviewer' : x.by) + ' since ' + fmt12(x.since) + '  '); })) : null, h('h2', { text: 'Interviewer scores' }), h('p', { class: 'note', text: 'Scores the interviewer has submitted that are not yet sent to the company. Open one to review, edit, and submit it through the usual form. Then release the result as always.' }));
     var asks = Array.isArray(state.tabData.takeovers) ? state.tabData.takeovers : [];
     asks.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - ' + r.by + ' asks to take over: ' + r.reason })), chip('Take-over', 'warn'), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
-    if (!rows.length && !asks.length) card.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
+    var holds = Array.isArray(state.tabData.holds) ? state.tabData.holds : [];
+    holds.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - On Hold (' + r.total + '): tell the advisor and ask for a video CV' })), chip('Video CV', 'warn'), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
+    if (!rows.length && !asks.length && !holds.length) card.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
     rows.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' })), chip('Total ' + r.total, ''), r.edited ? chip('Edited', 'warn') : null, r.unseen ? chip('New', 'warn') : null, h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
     return card;
   }
@@ -2661,7 +2700,7 @@
     if (t === 'duplicates') jobs.push(api('GET', '/ui/api/duplicates').then(function (x) { state.tabData.duplicates = x; state.warnDup = x && Number.isInteger(x.open) ? x.open : 0; }).catch(function () { state.tabData.duplicates = { items: [], open: 0 }; state.error = 'The duplicate people list could not be loaded.'; }));
     if (t === 'acceptance') jobs.push(api('GET', '/ui/api/acceptance?days=' + (state.accDays || 90)).then(function (x) { state.tabData.acceptance = x; }).catch(function () { state.tabData.acceptance = { counts: {}, by_company: {}, warnings: [] }; state.error = 'The results overview could not be loaded.'; }));
     if (t === 'exceptions') jobs.push(api('GET', '/ui/api/exceptions').then(function (x) { state.tabData.exceptions = x; state.exceptionsPending = x && Number.isInteger(x.pending) ? x.pending : 0; }).catch(function () { state.tabData.exceptions = { items: [], pending: 0 }; state.error = 'The client exceptions list could not be loaded.'; }));
-    if (t === 'scores') { jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.takeovers = x.takeovers || []; state.scoresWaiting = state.tabData.scores.length + (state.user && state.user.role === 'approver' ? state.tabData.takeovers.length : 0); }).catch(function () { state.tabData.scores = []; })); jobs.push(api('GET', '/ui/api/editing-now').then(function (x) { state.tabData.editing = x.items || []; }).catch(function () { state.tabData.editing = []; })); }
+    if (t === 'scores') { jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.takeovers = x.takeovers || []; state.tabData.holds = x.holds || []; state.scoresWaiting = state.tabData.scores.length + (state.user && state.user.role === 'approver' ? state.tabData.takeovers.length : 0); }).catch(function () { state.tabData.scores = []; })); jobs.push(api('GET', '/ui/api/editing-now').then(function (x) { state.tabData.editing = x.items || []; }).catch(function () { state.tabData.editing = []; })); }
     if (t === 'conflicts') jobs.push(api('GET', '/ui/api/presence-conflicts').then(function (x) { state.tabData.conflicts = x; state.conflictsUnread = 0; api('POST', '/ui/api/presence-conflicts/seen', {}).catch(function () {}); }).catch(function () { state.tabData.conflicts = []; state.error = 'The client conflicts list could not be loaded.'; }));
     if (t === 'links') jobs.push(api('GET', '/ui/api/links').then(function (l) { state.tabData.links = l; }));
     if (t === 'management') {
