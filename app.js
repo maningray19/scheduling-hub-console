@@ -93,6 +93,8 @@
   }
   // The service answers from one region. Asking for that region in the address avoids a redirect: iPhone Safari drops the site's name on a redirect and every save or sign-in is refused.
   function regional(base, path) { return base ? base + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'forceFunctionRegion=ap-northeast-1' : path; }
+  // the installed app on a phone has no browser refresh button: this one reloads the page (the sign-in is kept); it asks first when a comment box has text in it
+  function refreshPage() { var typed = [].some.call(document.querySelectorAll('textarea'), function (t) { return !t.disabled && t.value.trim() !== ''; }); if (!typed || window.confirm('Refresh now? Anything typed and not yet saved will be lost.')) location.reload(); }
   function api(method, path, body, requestOptions) {
     var t0 = Date.now(); var failed = null;
     var requestUser = state.user; var requestSession = typeof liveSession === 'number' ? liveSession : 0;
@@ -2512,6 +2514,7 @@
       h('header', { class: 'topbar' }, h('h1', { text: limited() ? 'Interviews' : 'Facilitator Command Center' }), limited() ? worldClock(IV_CLOCK) : worldClock(), h('span', { class: 'badge', text: limited() ? u.display_name : u.display_name + ' - ' + u.role }),
         limited() ? h('button', { class: 'btn secondary', type: 'button', id: 'pw-open', text: 'Change password', onclick: function () { state.changingPassword = true; render(); } }) : null,
         limited() ? null : h('button', { class: 'btn secondary' + (tourSeen() ? '' : ' hint'), type: 'button', id: 'tour-btn', text: 'Tour', title: 'A two-minute guided tour', onclick: function () { if (window.PICTour) window.PICTour.start(); } }),
+        h('button', { class: 'btn secondary', type: 'button', id: 'reload', text: '\u21bb Refresh', 'aria-label': 'Refresh the page', onclick: refreshPage }),
         h('button', { class: 'btn secondary', type: 'button', id: 'logout', text: 'Sign out', onclick: function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } })),
       limited() ? ivNav() : h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } }); })),
       h('main', { id: 'main', class: limited() ? 'ivmain' : '' }),
