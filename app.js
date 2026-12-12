@@ -94,6 +94,33 @@
   // The service answers from one region. Asking for that region in the address avoids a redirect: iPhone Safari drops the site's name on a redirect and every save or sign-in is refused.
   function regional(base, path) { return base ? base + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'forceFunctionRegion=ap-northeast-1' : path; }
   // the installed app on a phone has no browser refresh button: this one reloads the page (the sign-in is kept); it asks first when a comment box has text in it
+  // D-77: passkey (Face ID, Touch ID, Windows Hello) for the Super Admin
+  var canPasskey = !!(window.PublicKeyCredential && navigator.credentials);
+  function b64u(buf) { var a = new Uint8Array(buf), t = ''; for (var i = 0; i < a.length; i++) t += String.fromCharCode(a[i]); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function unb64u(t) { var bin = atob(t.replace(/-/g, '+').replace(/_/g, '/')); var a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
+  function passkeySignIn() {
+    return api('POST', '/ui/api/passkey/login-options', {}).then(function (o) { return navigator.credentials.get({ publicKey: { challenge: unb64u(o.challenge), rpId: o.rp_id, userVerification: 'required', timeout: 120000 } }); })
+      .then(function (c) { return api('POST', '/ui/api/passkey/login', { id: b64u(c.rawId), client_data: b64u(c.response.clientDataJSON), authenticator_data: b64u(c.response.authenticatorData), signature: b64u(c.response.signature) }); });
+  }
+  function passkeyAdd(code, label) {
+    return api('POST', '/ui/api/passkey/register-options', { totp: code }).then(function (o) {
+      return navigator.credentials.create({ publicKey: { challenge: unb64u(o.challenge), rp: { id: o.rp_id, name: 'Command Center' }, user: { id: unb64u(o.user_id), name: o.user_name, displayName: o.user_name },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, attestation: 'none', timeout: 120000 } });
+    }).then(function (c) { var r = c.response; return api('POST', '/ui/api/passkey/register', { id: b64u(c.rawId), client_data: b64u(r.clientDataJSON), authenticator_data: b64u(r.getAuthenticatorData()), public_key: b64u(r.getPublicKey()), label: label }); });
+  }
+  function passkeyDialog() {
+    var old = document.getElementById('passkey-dialog'); if (old) old.remove();
+    var list = h('div'); var msg = h('p', { class: 'err', role: 'alert' });
+    var code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', id: 'pk-code', 'aria-label': '6-digit code', placeholder: '6-digit code' });
+    var name = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Windows/.test(navigator.userAgent) ? 'Windows PC' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'This device';
+    function load() { api('GET', '/ui/api/passkeys').then(function (x) { list.textContent = ''; if (!x.items.length) list.appendChild(h('p', { class: 'note', text: 'No passkey yet.' }));
+      x.items.forEach(function (k) { list.appendChild(h('div', { class: 'ivrow' }, h('strong', { text: k.label }), h('span', { class: 'note', text: ' added ' + localDate(k.created_at) + (k.last_used_at ? ', last used ' + localDate(k.last_used_at) : '') }), h('button', { class: 'btn secondary', type: 'button', text: 'Remove', onclick: function () { api('POST', '/ui/api/passkeys/remove', { id: k.id }).then(load).catch(function (e) { msg.textContent = e.message; }); } }))); }); }).catch(function (e) { msg.textContent = e.message; }); }
+    var add = h('button', { class: 'btn', type: 'button', id: 'pk-add', text: 'Add a passkey on this ' + name, onclick: function () { if (!/^[0-9]{6}$/.test(code.value.trim())) { msg.textContent = 'Type the 6-digit code first.'; return; } add.disabled = true; msg.textContent = '';
+      passkeyAdd(code.value.trim(), name).then(function () { code.value = ''; add.disabled = false; toast('Passkey added. Next time press Sign in with passkey.', 'ok'); load(); }).catch(function (e) { add.disabled = false; msg.textContent = e && e.name === 'NotAllowedError' ? 'Cancelled. Press the button to try again.' : (e && e.message) || 'The passkey could not be added.'; }); } });
+    var dlg = h('dialog', { id: 'passkey-dialog' }, h('h2', { text: 'Passkey sign-in' }), h('p', { class: 'note', text: 'Sign in with Face ID, Touch ID or Windows Hello. No password and no authenticator code.' }), list,
+      canPasskey ? h('div', { class: 'ivsubmit' }, code, add) : h('p', { class: 'err', text: 'This browser does not support passkeys.' }), msg, h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } }));
+    document.body.appendChild(dlg); dlg.showModal(); load();
+  }
   function refreshPage() { var typed = [].some.call(document.querySelectorAll('textarea'), function (t) { return !t.disabled && t.value.trim() !== ''; }); if (!typed || window.confirm('Refresh now? Anything typed and not yet saved will be lost.')) location.reload(); }
   function api(method, path, body, requestOptions) {
     var t0 = Date.now(); var failed = null;
@@ -113,7 +140,7 @@
     return fetch(regional(base, path), opts).then(function (r) {
       return r.json().catch(function (e) { if (expired) throw e; return null; }).then(function (j) {
         if (r.ok && !(typeof isPendingActionResponse === 'function' && isPendingActionResponse(j)) && (!j || j.ok !== false) && toastFor(method, path)) toast(toastFor(method, path));
-        if (j && j.token && (path === '/ui/api/login' || path === '/ui/api/login-sso' || path === '/ui/api/launch') && base) setToken(j.token, j.user && j.user.role);
+        if (j && j.token && (path === '/ui/api/login' || path === '/ui/api/login-sso' || path === '/ui/api/launch' || path === '/ui/api/passkey/login') && base) setToken(j.token, j.user && j.user.role);
         if (path === '/ui/api/logout' && base) setToken(null);
         if (r.status === 401 && path !== '/ui/api/login' && !(j && j.error && j.error.code === 'invalid_credentials') && state.user === requestUser && (typeof liveSession !== 'number' || liveSession === requestSession)) { if (typeof endSession === 'function') endSession(); else state.user = null; render(); }
         if (!r.ok) { var e = new Error((j && j.error && j.error.message) || 'Request failed'); e.code = j && j.error && j.error.code; e.status = r.status; throw e; }
@@ -1553,9 +1580,10 @@
     var rows = [['Interview', localDate(b.start) + ' ' + localTime(b.start) + '-' + localTime(b.end) + ' (Dubai)'], ['Interview status', statusLabel(b.status)], ['Job position', d.job_position || xx.job_position || dash], ['Program applied', d.program_applied || dash, !d.program_applied && !(dr.pending > 0)], ['Country applied', d.country_applied || dash], ['Salary', d.salary || dash], ['Nationality', d.nationality || dash],
       [b.company === 'RGAB' ? 'Counselor' : 'Advisor', d.advisor_name || xx.advisor_name || dash],
       ['Client e-mail', d.client_email || xx.client_email || dash],
+      ].concat(d.client_mobile ? [['Client mobile', d.client_mobile]] : [], d.client_whatsapp ? [['Client WhatsApp', d.client_whatsapp]] : [], [
       ['Documents', d.documents ? 'Passport: ' + d.documents.passport + ', CV: ' + d.documents.cv : (xx.docs || dash)], ['Assessment status', ASSESS[b.assessment_status]],
       [b.company === 'RGAB' ? 'Counselor confirmation' : 'Advisor confirmation', d.advisor_confirmation ? d.advisor_confirmation.replace('_', ' ') : (xx.confirmation || (b.assessment_status === 'approved' ? 'Confirmed' : dash))], ['Verification', d.verification_status || 'Not provided by ' + b.company], ['Result release', d.result_release ? d.result_release.replace('_', ' ') : 'Not provided by ' + b.company],
-      ['Company branding', d.branding || xx.branding || dash]];
+      ['Company branding', d.branding || xx.branding || dash]]);
     if (Array.isArray(d.info)) d.info.forEach(function (line) { if (line && line.label && line.value) rows.push([line.label, line.value]); });
     var dl = h('dl', { class: 'kv' }); rows.forEach(function (r) { dl.appendChild(h('dt', { text: r[0] })); dl.appendChild(h('dd', { class: r[2] ? 'missing' : '', text: r[2] ? 'MISSING - ' + b.company + ' has not sent the program applied' : r[1] })); }); box.appendChild(dl);
     if (d.assessment) box.appendChild(h('p', { class: window.PIC_ENV === 'live' ? 'note' : 'mark', text: 'Template: ' + ((d.assessment.template && (d.assessment.template.label || d.assessment.template.id)) || '-') }));
@@ -1956,6 +1984,8 @@
       step.then(function (j) { var own = !cfg.mfa || j.password_only; stage = 'core'; status.textContent = 'Your login is accepted. Opening the Command Center...'; return api('POST', '/ui/api/login-sso', { company: method, token: j.access_token, totp: own ? totp.value : undefined }); })
         .then(function () { return init(); }).catch(fail);
     } }, h('h1', { text: 'Facilitator Command Center' }), h('p', { text: 'Private. Authorised facilitator and management only.' }),
+      canPasskey ? h('button', { class: 'btn pkbtn', type: 'button', id: 'pk-login', text: 'Sign in with passkey (Face ID or Windows Hello)', onclick: function (ev) { var x = ev.currentTarget; x.disabled = true; err.textContent = ''; passkeySignIn().then(function () { return init(); }).catch(function (e) { x.disabled = false; err.textContent = e && e.name === 'NotAllowedError' ? 'Passkey sign-in was cancelled.' : e && e.status === 401 ? 'This passkey is not accepted. Sign in with your password, then add it again.' : (e && e.message) || 'Passkey sign-in did not work.'; }); } }) : null,
+      canPasskey ? h('p', { class: 'note', text: 'Super Admin only. Add your passkey once, after signing in, with the Passkey button at the top.' }) : null,
       methods.length > 1 ? h('div', { class: 'seg login-methods', role: 'group', 'aria-label': 'Sign in with' }, methods.map(function (m) { return h('button', { type: 'button', 'aria-pressed': String(method === m[0]), text: m[1], onclick: function () { state.loginMethod = m[0]; render(); } }); })) : null,
       h('div', { class: 'field' }, h('label', { for: 'email', text: method === 'local' ? 'Login name' : 'E-mail (your ' + ((window.PIC_SSO[method] || {}).label || method) + ' login)' }), email), h('div', { class: 'field' }, h('label', { for: 'password', text: 'Password or PIN' }), h('div', { class: 'pwwrap' }, pw, h('button', { type: 'button', class: 'pwtoggle', 'aria-pressed': 'false', 'aria-label': 'Show password', text: 'Show', onclick: function (e) { var on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; e.target.textContent = on ? 'Hide' : 'Show'; e.target.setAttribute('aria-pressed', String(on)); e.target.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); pw.focus(); } }))),
       h('div', { class: 'field' }, h('label', { for: 'totp', text: 'Authenticator code' }), totp, h('p', { class: 'note', text: 'Interviewer or new account: choose "Login name" above. Signing in for the first time with a temporary password? Leave the code empty: the next screen sets up Google Authenticator for you.' })), btn, status, err,
@@ -2573,6 +2603,7 @@
       h('header', { class: 'topbar' }, h('h1', { text: limited() ? 'Interviews' : 'Facilitator Command Center' }), limited() ? worldClock(IV_CLOCK) : worldClock(), h('span', { class: 'badge', text: limited() ? u.display_name : u.display_name + ' - ' + u.role }),
         limited() ? h('button', { class: 'btn secondary', type: 'button', id: 'pw-open', text: 'Change password', onclick: function () { state.changingPassword = true; render(); } }) : null,
         limited() ? null : h('button', { class: 'btn secondary' + (tourSeen() ? '' : ' hint'), type: 'button', id: 'tour-btn', text: 'Tour', title: 'A two-minute guided tour', onclick: function () { if (window.PICTour) window.PICTour.start(); } }),
+        u.role === 'approver' ? h('button', { class: 'btn secondary', type: 'button', id: 'passkey-btn', text: 'Passkey', onclick: passkeyDialog }) : null,
         h('button', { class: 'btn secondary', type: 'button', id: 'reload', text: '\u21bb Refresh', 'aria-label': 'Refresh the page', onclick: refreshPage }),
         h('button', { class: 'btn secondary', type: 'button', id: 'logout', text: 'Sign out', onclick: function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } })),
       limited() ? ivNav() : h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } }); })),

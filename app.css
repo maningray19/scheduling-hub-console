@@ -679,3 +679,27 @@ main.solo { max-width: 1180px; margin: 0 auto; }
 .stepnum { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--fg); color: var(--panel); font-size: 13px; }
 .stepmark { margin-left: auto; font-size: 12px; white-space: nowrap; }
 .stepwhy { margin: 0 0 6px; }
+
+/* Phone layout: a small header that scrolls away, the menu at the bottom under the thumb, no zoom when a box is tapped, clear of the notch and home bar. */
+@media (max-width: 640px) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+  .topbar { position: static; gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; }
+  .topbar h1 { font-size: 15px; width: 100%; margin: 0; } .topbar h1::before { width: 24px; height: 24px; border-radius: 8px; }
+  .topbar .badge { display: none; }
+  .topbar .btn { padding: 5px 10px; min-height: 36px; font-size: 13px; }
+  .topbar .worldclock { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; width: 100%; order: 5; scrollbar-width: none; }
+  .topbar .worldclock .wc { flex: 0 0 auto; padding: 3px 9px; min-width: 0; } .topbar .worldclock .wc-date { display: none; }
+  main { padding: 8px 8px calc(96px + env(safe-area-inset-bottom)); }
+  nav.tabs:not(.ivnav) { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; z-index: 6; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; margin: 0; max-width: none; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); scrollbar-width: none; }
+  nav.tabs:not(.ivnav) button { flex: 0 0 auto; min-height: 44px; }
+  .floating-updates { bottom: calc(70px + env(safe-area-inset-bottom)); right: 10px; min-height: 40px; padding: 6px 12px; font-size: 13px; }
+  .workflow-overview { padding: 12px; } .workflow-overview-stages, .workflow-overview-header p { display: none; }
+  .drawer { width: 100vw; border-radius: 0; border-left: 0; padding: calc(10px + env(safe-area-inset-top)) 10px calc(120px + env(safe-area-inset-bottom)); z-index: 40; }
+  .drawer .kv { grid-template-columns: 110px minmax(0, 1fr); }
+  .drawer .actions { flex-direction: column; align-items: stretch; } .drawer .actions .btn { width: 100%; min-height: 44px; }
+  .ivcrit, .ivaira .ivcrit { grid-template-columns: minmax(0, 1fr) 72px; } .ivcrit input[type=range] { grid-column: 1 / -1; order: 3; }
+  .ivsubmit { flex-wrap: wrap; } .ivsubmit .btn, .ivsubmit input[type=text] { width: 100%; min-height: 44px; }
+  .card { padding: 14px 12px; }
+}
+@media (max-width: 640px) { .login { margin-top: calc(12px + env(safe-area-inset-top)); } }
+.pkbtn { width: 100%; min-height: 46px; margin: 4px 0; }
