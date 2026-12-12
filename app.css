@@ -712,3 +712,35 @@ dialog.bigdlg { width: 100vw; max-width: 900px; height: 100dvh; max-height: 100d
 dialog.bigdlg[open] { display: flex; flex-direction: column; gap: 10px; } .bigdlg h2 { margin: 0; font-size: 18px; } .bigarea { flex: 1; width: 100%; box-sizing: border-box; font-size: 18px; line-height: 1.55; resize: none; overflow-y: auto !important; } .bigdlg .btn { min-height: 48px; }
 .holdbox { border: 2px solid var(--warn); border-radius: 12px; padding: 10px 12px; margin: 10px 0; } .holdbox h4 { margin: 0 0 6px; } .holdbox ol { padding-left: 20px; margin: 0 0 8px; }
 .aibtn { margin: 8px 0 0; min-height: 40px; } .aisuggest { border: 2px dashed var(--focus); border-radius: 12px; padding: 10px 12px; margin-top: 8px; background: var(--panel); } .aisuggest p { white-space: pre-wrap; margin: 6px 0 10px; }
+
+/* results not accepted: cards and bars */
+.accgrid, .warnlist { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); margin: 12px 0; }
+.accbox, .warncard { border: 1px solid var(--line); border-radius: 16px; padding: 14px; background: var(--panel2); min-width: 0; }
+.acchead, .warnhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.accbar { display: flex; height: 16px; border-radius: 999px; overflow: hidden; background: var(--line); margin: 10px 0; }
+.accpart.good, .acctile.good strong { --c: var(--ok, #2fbf71); } .accpart.bad, .acctile.bad strong { --c: var(--bad, #e5484d); } .accpart.wait, .acctile.wait strong { --c: var(--warn, #f5a524); }
+.accpart { background: var(--c); display: block; height: 100%; } .acctile strong { color: var(--c); }
+.acctiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.acctile strong { display: block; font-size: 28px; line-height: 1.1; } .acctile span { display: block; font-size: 12px; } .acctile em { display: block; font-style: normal; font-size: 12px; color: var(--muted); }
+.warncard { border-left: 6px solid var(--warn, #f5a524); display: grid; gap: 6px; } .warncard.high { border-left-color: var(--bad, #e5484d); } .warncard.low { border-left-color: var(--focus); }
+.warnage { font-weight: 800; font-size: 13px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--warn, #f5a524) 22%, transparent); } .warncard.high .warnage { background: color-mix(in srgb, var(--bad, #e5484d) 28%, transparent); }
+.warnwho { font-size: 17px; overflow-wrap: anywhere; }
+.warnact { display: grid; gap: 8px; } .warnact input { width: 100%; box-sizing: border-box; min-height: 44px; } .warnact .btn { min-height: 44px; }
+@media (prefers-reduced-motion: no-preference) {
+  .accpart { animation: accgrow .9s cubic-bezier(.2, .8, .2, 1) both; transform-origin: left; } .accbox, .warncard { animation: accin .45s ease both; }
+  .warncard.high .warnage { animation: accpulse 1.8s ease-in-out infinite; }
+  @keyframes accgrow { from { transform: scaleX(0); } } @keyframes accin { from { opacity: 0; transform: translateY(10px); } } @keyframes accpulse { 50% { opacity: .55; } }
+}
+/* phone: nothing slides sideways; every table is a stack of cards */
+@media (max-width: 640px) {
+  html, body { max-width: 100%; overflow-x: clip; }
+  main, .card, .scroll-x { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  table.cards, table.cards tbody { display: block; width: 100%; }
+  table.cards thead { display: none; }
+  table.cards tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 0 0 10px; background: var(--panel2); }
+  table.cards td { display: block; min-width: 0; border: 0; padding: 0; overflow-wrap: anywhere; white-space: normal; text-align: left; }
+  table.cards td::before { content: attr(data-label); display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  table.cards td:empty { display: none; }
+  table.cards td[data-label=""], table.cards td:has(button), table.cards td:has(input), table.cards td:has(select), table.cards td:has(textarea) { grid-column: 1 / -1; }
+  table.cards td input:not([type="checkbox"]):not([type="radio"]), table.cards td select { max-width: 100%; box-sizing: border-box; }
+}

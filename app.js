@@ -117,7 +117,8 @@
   var fitQueued = false;
   function fitText(t) { if (!t.offsetParent && !t.offsetHeight) return; t.style.height = 'auto'; if (t.scrollHeight) { t.style.height = (t.scrollHeight + t.offsetHeight - t.clientHeight) + 'px'; t.style.overflowY = 'hidden'; } }
   function fitAll() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(function () { fitQueued = false; var y = window.scrollY; var d = document.querySelector('.drawer'); var dy = d ? d.scrollTop : 0; Array.prototype.forEach.call(document.querySelectorAll('textarea'), fitText); window.scrollTo(0, y); if (d) d.scrollTop = dy; }); }
-  if (window.MutationObserver) new MutationObserver(fitAll).observe(document.documentElement, { childList: true, subtree: true });
+  function labelTables() { Array.prototype.forEach.call(document.querySelectorAll('table:not(.cards)'), function (t) { var heads = Array.prototype.map.call(t.querySelectorAll('thead th'), function (x) { return x.textContent; }); if (!heads.length) return; t.className = (t.className ? t.className + ' ' : '') + 'cards'; Array.prototype.forEach.call(t.querySelectorAll('tbody tr'), function (tr) { Array.prototype.forEach.call(tr.children, function (td, i) { td.setAttribute('data-label', heads[i] || ''); }); }); }); }
+  if (window.MutationObserver) new MutationObserver(function () { labelTables(); fitAll(); }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'TEXTAREA') fitAll(); }, true);
   document.addEventListener('toggle', fitAll, true); window.addEventListener('resize', fitAll);
   function passkeyDialog() {
@@ -1346,24 +1347,32 @@
     var msg = h('p', { class: 'note', role: 'status' });
     function pct(a, b) { return b > 0 ? Math.round(1000 * a / b) / 10 + '%' : 'N/A'; }
     function dateOf(t) { return t ? new Date(Date.parse(t) + 4 * 3600000).toISOString().slice(0, 10) : ''; }
-    function row(name, x) { var rel = x.released || 0, ac = x.accepted || 0, rj = x.rejected || 0, na = Math.max(0, rel - ac - rj); return h('tr', null, h('td', null, name === 'All' ? 'All companies' : companyBadge(name)), h('td', { text: String(rel) }), h('td', { text: ac + ' (' + pct(ac, rel) + ')' }), h('td', { text: rj + ' (' + pct(rj, rel) + ')' }), h('td', { text: na + ' (' + pct(na, rel) + ')' }), h('td', { text: pct(ac, ac + rj) })); }
-    function who(w) { return w.advisor_label || (w.advisor_ref ? 'Staff ' + String(w.advisor_ref).slice(0, 8) : 'No advisor or counselor on record'); }
+    function summary(name, x) {
+      var rel = x.released || 0, ac = x.accepted || 0, rj = x.rejected || 0, na = Math.max(0, rel - ac - rj);
+      function part(cls, n) { var el = h('span', { class: 'accpart ' + cls }); el.style.width = (rel ? 100 * n / rel : 0) + '%'; return el; }
+      function tile(cls, label, n) { return h('div', { class: 'acctile ' + cls }, h('strong', { text: String(n) }), h('span', { text: label }), h('em', { text: pct(n, rel) })); }
+      return h('section', { class: 'accbox' }, h('div', { class: 'acchead' }, name === 'All' ? h('strong', { text: 'All companies' }) : companyBadge(name), h('span', { text: rel + ' results sent' })),
+        h('div', { class: 'accbar', 'aria-hidden': 'true' }, part('good', ac), part('bad', rj), part('wait', na)),
+        h('div', { class: 'acctiles' }, tile('good', 'Accepted', ac), tile('bad', 'Rejected', rj), tile('wait', 'No answer', na)),
+        h('p', { class: 'note', text: 'Of those who answered, ' + pct(ac, ac + rj) + ' accepted.' }));
+    }
+    function who(w) { return w.advisor_label || (w.advisor_ref ? 'Name not on record' : 'No advisor or counselor on record'); }
     function followCell(w) {
       var note = h('input', { type: 'text', maxlength: '300', placeholder: 'What was done (optional)', 'aria-label': 'Note' });
-      return h('td', null, h('div', null, note), h('button', { class: 'btn secondary', type: 'button', text: 'Followed up', onclick: function () { api('POST', '/ui/api/acceptance/followup', { key: w.key, note: note.value || undefined }).then(function () { return refreshTab(); }).then(loadWarnings).then(function () { if (typeof render === 'function') render(); }).catch(function () { msg.textContent = 'It could not be saved. Please try again.'; }); } }));
+      return h('div', { class: 'warnact' }, note, h('button', { class: 'btn', type: 'button', text: 'Followed up', onclick: function () { api('POST', '/ui/api/acceptance/followup', { key: w.key, note: note.value || undefined }).then(function () { return refreshTab(); }).then(loadWarnings).then(function () { if (typeof render === 'function') render(); }).catch(function () { msg.textContent = 'It could not be saved. Please try again.'; }); } }));
     }
     var warnings = Array.isArray(data.warnings) ? data.warnings : [];
     return h('div', { class: 'card' }, h('h2', { text: 'Results not accepted' }),
       h('p', { class: 'note', text: 'Of the results sent in the last ' + days + ' days: how many clients accepted, rejected, or have not answered. The warning list below holds clients who rejected, and clients who have not answered after ' + (data.ignore_after_days || 7) + ' days. It stays until the client answers or you mark it followed up. The red bar at the top of every screen counts only the last 30 days.' }),
       h('div', null, [30, 90, 365].map(function (n) { return h('button', { class: 'btn' + (days === n ? '' : ' secondary'), type: 'button', text: 'Last ' + n + ' days', onclick: function () { state.accDays = n; refreshTab().then(function () { if (typeof render === 'function') render(); }); } }); })),
-      h('table', null, h('thead', null, h('tr', null, ['', 'Results sent', 'Accepted', 'Rejected', 'No answer yet', 'Accepting, of those who answered'].map(function (x) { return h('th', { text: x }); }))),
-        h('tbody', null, row('All', c), ['RGOS', 'RGAB'].filter(function (k) { return data.by_company && data.by_company[k]; }).map(function (k) { return row(k, data.by_company[k]); }))), msg,
+      h('div', { class: 'accgrid' }, summary('All', c), ['RGOS', 'RGAB'].filter(function (k) { return data.by_company && data.by_company[k]; }).map(function (k) { return summary(k, data.by_company[k]); })), msg,
       h('h3', { text: 'Warning list (' + warnings.length + (data.warning_count > warnings.length ? ' shown of ' + data.warning_count : '') + ')' }),
-      warnings.length ? h('table', null, h('thead', null, h('tr', null, ['Company', 'Advisor or counselor', 'Result sent', 'What happened', 'Follow-up'].map(function (x) { return h('th', { text: x }); }))),
-        h('tbody', null, warnings.map(function (w) {
-          var waited = w.released_at ? Math.floor((Date.now() - Date.parse(w.released_at)) / 86400000) : 0;
-          return h('tr', null, h('td', null, companyBadge(w.company)), h('td', { text: who(w) }), h('td', { text: dateOf(w.released_at) }), h('td', { text: w.state === 'rejected' ? 'Rejected the result' : 'No answer for ' + waited + ' days' }), followCell(w));
-        }))) : h('p', { class: 'note', text: 'No warnings: every client who answered accepted, and nobody is overdue.' }));
+      warnings.length ? h('div', { class: 'warnlist' }, warnings.map(function (w) {
+          var waited = w.released_at ? Math.floor((Date.now() - Date.parse(w.released_at)) / 86400000) : 0; var rejected = w.state === 'rejected';
+          return h('article', { class: 'warncard ' + (rejected || waited >= 30 ? 'high' : waited >= 14 ? 'mid' : 'low') },
+            h('div', { class: 'warnhead' }, companyBadge(w.company), h('span', { class: 'warnage', text: rejected ? 'Rejected' : waited + ' days, no answer' })),
+            h('strong', { class: 'warnwho', text: who(w) }), h('span', { class: 'note', text: 'Result sent ' + dateOf(w.released_at) }), followCell(w));
+        })) : h('p', { class: 'note', text: 'No warnings: every client who answered accepted, and nobody is overdue.' }));
   }
   // D-63: the interview report (Aira, the Super Admin and the management view): a total, then each company; per period, per advisor, per position; with filters
   function repPreset(name) {
@@ -2682,7 +2691,7 @@
         h('button', { class: 'btn secondary', type: 'button', id: 'logout', text: 'Sign out', onclick: function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } })),
       limited() ? ivNav() : h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } }); })),
       h('main', { id: 'main', class: limited() ? 'ivmain' : '' }),
-      limited() ? null : h('button', { class: 'btn floating-updates' + (live.unread ? ' has-unread' : ''), type: 'button', id: 'notifications-btn', text: 'Updates' + (live.unread ? ' (' + live.unread + ')' : ''), 'aria-haspopup': 'dialog', 'aria-label': 'Interview updates' + (live.unread ? ', ' + live.unread + ' unread' : ''), onclick: notificationsDialog }));
+      limited() || u.role === 'approver' ? null : h('button', { class: 'btn floating-updates' + (live.unread ? ' has-unread' : ''), type: 'button', id: 'notifications-btn', text: 'Updates' + (live.unread ? ' (' + live.unread + ')' : ''), 'aria-haspopup': 'dialog', 'aria-label': 'Interview updates' + (live.unread ? ', ' + live.unread + ' unread' : ''), onclick: notificationsDialog }));
   }
   function renderMain() {
     var m = document.getElementById('main'); if (!m) return;
