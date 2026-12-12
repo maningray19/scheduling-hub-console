@@ -1326,10 +1326,12 @@
   function warnBar() {
     var u = state.user; if (!u || !(u.role === 'facilitator' || u.role === 'approver') || limited()) return null;
     var d = state.warnDup || 0; var a = state.warnAcc || 0; if (!d && !a) return null;
+    var sig = todayDubai() + ':' + d + ':' + a; var hidden = state.warnHidden; try { hidden = hidden || localStorage.getItem('pic-warn-hidden'); } catch (e) { /* private window */ }
+    if (hidden === sig) return null;
     var parts = [];
     if (d) parts.push(h('button', { class: 'btn secondary', type: 'button', text: d + (d === 1 ? ' possible duplicate person needs' : ' possible duplicate people need') + ' a decision', onclick: function () { state.tab = 'duplicates'; state.fx = true; refresh(); } }));
     if (a) parts.push(h('button', { class: 'btn secondary', type: 'button', text: a + (a === 1 ? ' result is' : ' results are') + ' not accepted by the client', onclick: function () { state.tab = 'acceptance'; state.fx = true; refresh(); } }));
-    return h('div', { class: 'banner', role: 'alert' }, h('strong', { text: 'Warning: ' }), parts.reduce(function (acc, p, i) { if (i) acc.push(' '); acc.push(p); return acc; }, []));
+    return h('div', { class: 'banner warnbar', role: 'alert' }, h('strong', { text: 'Warning: ' }), parts.reduce(function (acc, p, i) { if (i) acc.push(' '); acc.push(p); return acc; }, []), h('button', { class: 'warnclose', type: 'button', 'aria-label': 'Close this warning until tomorrow', text: '\u00d7', onclick: function (e) { state.warnHidden = sig; try { localStorage.setItem('pic-warn-hidden', sig); } catch (x) { /* private window */ } var bar = e.target.closest('.banner'); if (bar) bar.remove(); } }));
   }
   function duplicatesTab() {
     var data = state.tabData.duplicates || { items: [], open: 0 }; var rows = Array.isArray(data.items) ? data.items : [];
@@ -2463,9 +2465,10 @@
       stepBox(4, 'Submit the assessment', 'Press "Submit assessment" below.'),
       stepBox(5, 'Send to the ' + adv + ' for confirmation', 'Press "Send to ' + adv + ' for confirmation" below, then wait for the answer.'),
       stepBox(6, 'Release the result', 'Opens when the ' + adv + ' has confirmed.')];
-    boxes.forEach(function (bx, i) { stepSet(bx, done[i] ? 'done' : i === now ? 'now' : 'wait', 'Finish step ' + (now + 1) + ' first.'); card.appendChild(bx); });
+    var notYet = now === 0 && Date.parse(b.start) > Date.now();
+    boxes.forEach(function (bx, i) { stepSet(bx, done[i] ? 'done' : i === now && !notYet ? 'now' : 'wait', i === 0 && notYet ? 'Not yet. The interview is on ' + localDate(b.start) + ' at ' + localTime(b.start) + ' (Dubai). The choices appear then.' : 'Finish step ' + (now + 1) + ' first.'); card.appendChild(bx); });
     function toButton(i, action, label) { boxes[i].appendChild(h('button', { class: 'btn', type: 'button', text: label, onclick: function () { var x = document.querySelector('.drawer [data-action="' + action + '"]') || document.querySelector('.drawer #' + action); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; } })); }
-    if (now === 0) {
+    if (now === 0 && !notYet) {
       var press = function (action) { var x = document.querySelector('.drawer [data-action="' + action + '"]'); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; };
       var started = function () { if (Date.parse(b.start) <= Date.now()) return true; msg.textContent = 'The interview time has not started yet.'; return false; };
       boxes[0].appendChild(h('div', { class: 'outcomes' },
