@@ -688,7 +688,7 @@
     var title = h('input', { type: 'text', id: 'nt-title', maxlength: '140', placeholder: 'Title', 'aria-label': 'Notice title' });
     var body = h('textarea', { id: 'nt-body', rows: '4', maxlength: '4000', placeholder: 'What the facilitator should know or do', 'aria-label': 'Notice text' });
     var gated = h('input', { type: 'checkbox', id: 'nt-gated' });
-    var aud = h('select', { id: 'nt-aud', 'aria-label': 'Who sees it' }, [['facilitator', 'The facilitator (Aira) and owners'], ['all', 'Everyone who signs in']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+    var aud = h('select', { id: 'nt-aud', 'aria-label': 'Who sees it' }, [['facilitator', 'The facilitator and owners'], ['all', 'Everyone who signs in']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
     return h('div', { class: 'card' }, h('h2', { text: 'Notices' }), h('p', { class: 'note', text: 'A notice shows at the top of the Command Center until the person presses "Got it". It is recorded who saw it and when.' }),
       h('div', { class: 'field' }, h('label', { text: 'Title' }), title), h('div', { class: 'field' }, h('label', { text: 'Text' }), body), h('div', { class: 'field' }, h('label', { text: 'Show to' }), aud), h('div', { class: 'field' }, h('label', { for: 'nt-gated', text: 'Gated: the person must press "Got it" before using the Command Center' }), gated),
       h('button', { class: 'btn', type: 'button', text: 'Post notice', onclick: function () { api('POST', '/ui/api/notices', { title: title.value, body: body.value, audience: aud.value, mandatory: gated.checked }).then(function () { title.value = ''; body.value = ''; return refreshTab(); }).catch(function (x) { msg.textContent = x.message; }); } }), msg,
@@ -797,7 +797,7 @@
     var message = h('p', { class: 'workflow-overview-message', role: 'status' });
     return h('section', { class: 'workflow-overview', 'aria-label': 'Interview workflow overview' },
       h('div', { class: 'workflow-overview-header' },
-        h('div', null, h('span', { class: 'workflow-overview-eyebrow', text: 'YOUR DAILY GUIDE' }), h('h2', { text: 'Aira\'s interview route' }), h('p', { text: 'Open an interview to see the next step, what is waiting, and which controls are ready.' })),
+        h('div', null, h('span', { class: 'workflow-overview-eyebrow', text: 'YOUR DAILY GUIDE' }), h('h2', { text: 'The facilitator\'s interview route' }), h('p', { text: 'Open an interview to see the next step, what is waiting, and which controls are ready.' })),
         h('div', { class: 'workflow-overview-actions' },
           h('button', { class: 'btn', type: 'button', text: 'Choose an interview', onclick: function () {
             var target = document.querySelector('button.ev[data-id]');
@@ -867,7 +867,7 @@
     return h('section', { class: 'card interview-workflow workflow-' + b.company, 'aria-label': 'Step-by-step interview workflow' },
       h('div', { class: 'workflow-intro' },
         h('span', { class: 'workflow-eyebrow', text: 'YOUR INTERVIEW ROUTE · ' + b.company }),
-        h('h3', { text: 'Aira\'s step-by-step workflow' }),
+        h('h3', { text: 'The facilitator\'s step-by-step workflow' }),
         h('p', { class: 'workflow-current', text: model.stopped ? 'This interview is stopped. Review its recorded status.' : 'Start here: ' + model.steps[current].title }),
         h('p', { class: 'note', text: 'Open a step for guidance. Status comes from the recorded interview and company reports; opening this guide does not complete a step.' })),
       problemsBlock(b, dr, model),
@@ -2197,6 +2197,7 @@
     document.querySelectorAll('nav.ivnav button').forEach(function (b) { b.setAttribute('aria-selected', String((b.getAttribute('data-page') || '') === (iv.id ? '' : iv.page))); }); }
   // D-71: the interviewer's own guide (narrated video + the same steps in writing). Shown first on the very first visit, then always one tap away in the menu (left on a computer, bottom on a phone).
   function ivGuideSeen() { try { return window.localStorage.getItem('pic_iv_guide_seen') === '1'; } catch (e) { return false; } }
+  function ivHelpClosed() { try { return window.localStorage.getItem('pic_iv_help_closed') === '1'; } catch (e) { return false; } }
   function ivGuideMark() { try { window.localStorage.setItem('pic_iv_guide_seen', '1'); } catch (e) { /* kept for this visit */ } }
   function ivGo(page) { if (iv.id) ivClose(); iv.page = page; ivRender(); }
   function ivNav() {
@@ -2210,8 +2211,8 @@
     ['Open an interview', 'You see the client name, position, country applied and salary, plus a large live clock for the client\'s country, so you can answer "what time is it there?" at once.'],
     ['Documents', 'Press View beside a document. It opens on the right, view only, and cannot be downloaded.'],
     ['Score', 'Score each of the five criteria from 0 to 20. The total and result word appear by themselves. Write the internal note (staff only). The feedback for the client is optional.'],
-    ['Submit', 'Press Submit score and note. The score is then locked. Aira reviews it and sends the result. If something is wrong, tell Aira.'],
-    ['If Aira is editing', 'You will see a message and the form locks. It unlocks by itself when she is done, so nobody scores twice.'],
+    ['Submit', 'Press Submit score and note. The score is then locked. The facilitator reviews it and sends the result. If something is wrong, tell the facilitator.'],
+    ['If the facilitator is editing', 'You will see a message and the form locks. It unlocks by itself when the facilitator is done, so nobody scores twice.'],
     ['World clock and password', 'Open World clock to compare time zones. Change password is in the top bar.']
   ];
   function ivGuidePage() {
@@ -2223,6 +2224,7 @@
         h('p', { class: 'note', text: 'About 3 minutes, in English. It shows every step of your work in this portal.' }), video, msg,
         h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', id: 'iv-start', text: first ? 'I watched it, start working' : 'Back to my interviews', onclick: function () { ivGuideMark(); iv.page = ''; ivRender(); } }),
           first ? h('button', { class: 'btn secondary', type: 'button', text: 'Skip for now', onclick: function () { ivGuideMark(); iv.page = ''; ivRender(); } }) : null)),
+      h('div', { class: 'card' }, h('h3', { text: 'Working together with the facilitator' }), h('p', { class: 'note', text: 'A short, friendly video: you score the interview, the facilitator checks it and sends the result. About 3 minutes.' }), h('video', { class: 'player', controls: true, preload: 'metadata', src: 'videos/interviewer-and-facilitator.mp4', poster: 'videos/interviewer-and-facilitator.png', 'aria-label': 'Interviewer and facilitator together' })),
       h('div', { class: 'card' }, h('h3', { text: 'Step by step' }), h('ol', { class: 'pwsteps' }, IV_STEPS.map(function (x) { return h('li', null, h('strong', { text: x[0] + '. ' }), x[1]); }))));
   }
   function ivClockPage() { return h('div', { class: 'ivw' }, h('button', { class: 'btn secondary', type: 'button', text: 'Back to my interviews', onclick: function () { iv.page = ''; ivRender(); } }), worldClockTab()); }
@@ -2309,6 +2311,16 @@
       h('div', { class: 'ivtitle' }, h('h2', { text: name }), h('p', { class: 'note', text: fmtDay(localDate(b.start)) + ' - ' + fmt12(b.start) + ' to ' + fmt12(b.end) + ' (Dubai)' + (ivClientTime(b.start, d) ? '  |  Client time: ' + ivClientTime(b.start, d) : '') })),
       ivNowBox(d), chip(statusLabel(b.status), statusKind(b.status)),
       h('div', { class: 'ivfacts' }, facts.map(function (f) { return h('div', { class: 'ivfact' }, h('small', { text: f[0] }), h('b', { text: f[1] })); }))));
+    wrap.appendChild(h('details', { class: 'card ivhelp', open: !ivHelpClosed() },
+      h('summary', { text: 'How to use this page (tap to open or close)', onclick: function () { try { window.localStorage.setItem('pic_iv_help_closed', ivHelpClosed() ? '0' : '1'); } catch (e) { /* ignore */ } } }),
+      h('ol', { class: 'pwsteps' },
+        h('li', null, h('strong', { text: 'Client time. ' }), 'The big clock at the top is the time right now in the country the client applied to. The line under the name shows what time this interview is there.'),
+        h('li', null, h('strong', { text: 'Details. ' }), 'Position, country applied, salary per hour and per month, and the other facts are in the boxes under the name.'),
+        h('li', null, h('strong', { text: 'Documents. ' }), 'Press View beside a document. It opens on the right, view only. It cannot be downloaded.'),
+        h('li', null, h('strong', { text: 'Score. ' }), 'Below the documents, move each of the five sliders from 0 to 20. The total out of 100 and the result (Passed, On Hold or Failed) appear by themselves.'),
+        h('li', null, h('strong', { text: 'Notes. ' }), 'The internal note is for staff only and is required. The feedback for the client is optional.'),
+        h('li', null, h('strong', { text: 'Submit. ' }), 'Press Submit score and note. After that the score is locked. The facilitator reviews it and sends the result.')),
+      h('button', { class: 'btn secondary', type: 'button', text: 'Watch the video tutorial', onclick: function () { iv.page = 'guide'; ivRender(); } })));
     var list = h('div', { class: 'ivdocs' }, h('h3', { text: 'Documents' }));
     if (iv.docsErr) list.appendChild(h('p', { class: 'err', text: iv.docsErr }));
     else if (!iv.docs) list.appendChild(h('p', { class: 'note', text: 'Loading...' }));
@@ -2349,8 +2361,8 @@
     var fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked || blocked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; });
     card.appendChild(h('div', { class: 'ivnotes' },
       h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note' }), h('p', { class: 'note', text: 'Staff only. The client never sees this. Required.' }), note),
-      h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Optional. Aira can fix the wording before the result is sent.' }), fb)));
-    if (locked) card.appendChild(h('p', { class: 'ivlocked', text: 'Submitted and locked. Aira reviews it and sends the result. If something is wrong, tell Aira.' }));
+      h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Optional. The facilitator can fix the wording before the result is sent.' }), fb)));
+    if (locked) card.appendChild(h('p', { class: 'ivlocked', text: 'Submitted and locked. The facilitator reviews it and sends the result. If something is wrong, tell the facilitator.' }));
     else {
       var btn = h('button', { class: 'btn', type: 'button', id: 'iv-submit', text: 'Submit score and note', disabled: blocked, onclick: function () {
         if (iv.busy || iv.blocked) return;
@@ -2361,7 +2373,7 @@
           .catch(function (e) { iv.busy = false; btn.textContent = 'Submit score and note'; msg.textContent = e && e.status === 409 ? 'This interview already has a score. Reload it.' : (e && e.message) || 'The score could not be saved. Try again.'; });
       } });
       card.appendChild(h('div', { class: 'ivsubmit' }, msg, btn));
-      card.appendChild(h('p', { class: 'note', text: 'After you submit, the score is locked. Only Aira can change it, and every change is recorded with a name.' }));
+      card.appendChild(h('p', { class: 'note', text: 'After you submit, the score is locked. Only the facilitator can change it, and every change is recorded with a name.' }));
     }
     recalc(); return card;
   }

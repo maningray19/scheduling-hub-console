@@ -224,10 +224,10 @@
   },
   {
    "id": "interviewer-portal",
-   "title": "New: the interviewer portal (for Aira)",
-   "summary": "How the new interview@ login works, what the interviewer sees, the live 'being scored' lock, the score card, editing with history, and how it fits your usual steps. About 2.5 minutes, English.",
-   "file": "aira-interviewer-portal.mp4",
-   "poster": "aira-interviewer-portal.png",
+   "title": "New: interviewer and facilitator together",
+   "summary": "A short, fun video: the interviewer scores, the facilitator checks, edits with a reason and sends. Includes the live lock so nobody scores twice. About 2.5 minutes, English.",
+   "file": "interviewer-and-facilitator.mp4",
+   "poster": "interviewer-and-facilitator.png",
    "minutes": 3
   }
  ]
