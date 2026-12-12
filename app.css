@@ -669,3 +669,13 @@ main.solo { max-width: 1180px; margin: 0 auto; }
 /* Fields follow the light or dark theme. Without this a phone in dark mode drew light text on a white box. */
 :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) { background-color: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 :root { color-scheme: light dark; }
+
+/* step by step guide: one step is open at a time */
+.stepbox { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.stepbox.now { border: 2px solid var(--ok); }
+.stepbox.done { background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.stepbox.wait { border-style: dashed; opacity: .55; }
+.stephead { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 15px; }
+.stepnum { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--fg); color: var(--panel); font-size: 13px; }
+.stepmark { margin-left: auto; font-size: 12px; white-space: nowrap; }
+.stepwhy { margin: 0 0 6px; }

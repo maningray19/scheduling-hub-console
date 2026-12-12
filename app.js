@@ -1547,6 +1547,7 @@
       h('ul', null, dr.dups.map(function (x) { return h('li', { text: dupText(x) }); })), h('p', { text: 'Use ONE interview for the result. Do not release or send a second result for the same client. Tell the owner if both should stay.' })));
     var pendingCard = pendingActionCard(b); if (pendingCard) box.appendChild(pendingCard);
     var lb = lockBanner(dr); if (lb) box.appendChild(lb);
+    var steps = stepsCard(b, dr); if (steps) box.appendChild(steps);
     var ivCard = ivAiraCard(dr); if (ivCard) box.appendChild(ivCard);
     var detailNotice = detailLookupNotice(b); if (detailNotice) box.appendChild(h('p', { class: 'note', text: detailNotice }));
     var rows = [['Interview', localDate(b.start) + ' ' + localTime(b.start) + '-' + localTime(b.end) + ' (Dubai)'], ['Interview status', statusLabel(b.status)], ['Job position', d.job_position || xx.job_position || dash], ['Program applied', d.program_applied || dash, !d.program_applied && !(dr.pending > 0)], ['Country applied', d.country_applied || dash], ['Salary', d.salary || dash], ['Nationality', d.nationality || dash],
@@ -1589,12 +1590,13 @@
       return h('button', { class: 'btn secondary' + (enabled ? (action === nextAction ? ' next' : '') : ' locked'), type: 'button', text: label, disabled: !enabled, 'aria-disabled': enabled ? null : 'true', title: enabled ? '' : (action === 'mark_not_completed' ? 'Available once the interview time has started.' : 'Not available yet. See "Next step" above the buttons.'), 'data-action': action, onclick: function () { if (action === 'request_advisor_confirmation') confirmAdvisor(b, d, function () { run(action); }); else if (action === 'mark_not_completed' && dr.pending <= 0 && !(dr.workspace && Array.isArray(dr.workspace.actions) && dr.workspace.actions.some(function (a) { return a.id === 'mark_not_completed'; }))) { msg.className = 'err'; msg.textContent = b.company + ' does not offer "Interview Not Completed" for this interview right now. What to do: press "Refresh company details" and try once more. If it still is not offered, tell the owner which interview it is (' + b.company + ' must switch it on). Do not use "Mark no-show" unless the client really did not come to the Zoom interview.'; }
           else if (action === 'mark_not_completed') askDialog({ title: 'Interview Not Completed', text: INCOMPLETE_EXPLANATION, kind: 'confirm' }).then(function (answer) { if (answer) run(action); }); else run(action); } });
     }
+    var gate = isFac && !isHistory(b) ? staffSteps(b, dr) : null;
     if (dr.grading && !isHistory(b) && b.status !== 'not_completed') {
       var gcrit = dr.grading.criteria; var gmax = dr.grading.total_max || gcrit.reduce(function (n, c) { return n + c.max; }, 0); var gtotal = h('strong', { id: 'grade-total', text: '0 / ' + gmax });
       var gsum = function () { var t = 0; gcrit.forEach(function (c) { var v = dr.grades[c.id]; if (typeof v === 'number' && isFinite(v)) t += v; }); gtotal.textContent = t + ' / ' + gmax + (dr.grading.pass_mark ? ' (pass mark ' + dr.grading.pass_mark + ')' : ''); };
       box.appendChild(h('div', { class: 'card gradecard' }, h('h3', { text: 'Assessment grades' }),
-        gcrit.map(function (c) { return h('div', { class: 'field' }, h('label', { for: 'gr-' + c.id, text: c.label + ' (0 to ' + c.max + ')' }), h('input', { type: 'number', disabled: lockedByOther, id: 'gr-' + c.id, min: '0', max: String(c.max), step: '1', value: typeof dr.grades[c.id] === 'number' ? String(dr.grades[c.id]) : '', oninput: function (e) { dr.grades[c.id] = e.target.value === '' ? undefined : Number(e.target.value); gsum(); rememberGrades(); } })); }),
-        h('div', { class: 'field' }, h('label', { for: 'gr-note', text: dr.grading.submit_note_min_length ? 'Note (required to submit, at least ' + dr.grading.submit_note_min_length + ' characters)' : 'Note (optional)' }), h('textarea', { disabled: lockedByOther, id: 'gr-note', rows: '3', maxlength: '2000', oninput: function (e) { dr.note = e.target.value; rememberGrades(); } }, dr.note || '')),
+        gcrit.map(function (c) { return h('div', { class: 'field' }, h('label', { for: 'gr-' + c.id, text: c.label + ' (0 to ' + c.max + ')' }), h('input', { type: 'number', disabled: lockedByOther || !!(gate && !gate.scored), id: 'gr-' + c.id, min: '0', max: String(c.max), step: '1', value: typeof dr.grades[c.id] === 'number' ? String(dr.grades[c.id]) : '', oninput: function (e) { dr.grades[c.id] = e.target.value === '' ? undefined : Number(e.target.value); gsum(); rememberGrades(); } })); }),
+        h('div', { class: 'field' }, h('label', { for: 'gr-note', text: dr.grading.submit_note_min_length ? 'Note (required to submit, at least ' + dr.grading.submit_note_min_length + ' characters)' : 'Note (optional)' }), h('textarea', { disabled: lockedByOther || !!(gate && !gate.scored), id: 'gr-note', rows: '3', maxlength: '2000', oninput: function (e) { dr.note = e.target.value; rememberGrades(); } }, dr.note || '')),
         h('p', null, 'Total: ', gtotal), h('p', { class: 'note', text: 'Your grades stay while you work. "Submit assessment" also saves the draft for you, so you type them once. The company checks the grades with its own rules.' })));
       gsum();
     }
@@ -1616,8 +1618,8 @@
       box.appendChild(h('div', { class: 'actions' },
         act('Mark interview completed', 'complete_interview', sched), act('Mark no-show', 'mark_no_show', sched),
         act('Interview Not Completed', 'mark_not_completed', sched && Date.parse(b.start) <= Date.now()),
-        (dr.grading && dr.grading.supports_draft === false) ? null : act('Save assessment draft', 'save_draft', done && b.assessment_status === 'none' && !lockedByOther),
-        act('Submit assessment', 'submit', done && !lockedByOther && (b.assessment_status === 'draft' || (!!dr.grading && b.assessment_status === 'none'))),
+        (dr.grading && dr.grading.supports_draft === false) ? null : act('Save assessment draft', 'save_draft', done && b.assessment_status === 'none' && !lockedByOther && !(gate && !gate.scored)),
+        act('Submit assessment', 'submit', done && !lockedByOther && !(gate && !gate.checked) && (b.assessment_status === 'draft' || (!!dr.grading && b.assessment_status === 'none'))),
         act('Send to ' + adv + ' for confirmation', 'request_advisor_confirmation', done && b.assessment_status === 'submitted'),
         h('button', { class: 'btn' + ((done && b.assessment_status === 'approved' && !dr.seeded && !mailAlreadySent(dr)) ? ' next' : ' locked'), type: 'button', id: 'release-btn', text: 'Release result', disabled: !(done && b.assessment_status === 'approved') || !!dr.seeded || mailAlreadySent(dr), title: (done && b.assessment_status === 'approved') ? '' : 'Not available yet. See "Next step" above the buttons.', onclick: function () { confirmRelease(b, msg); } })));
       box.appendChild(flagsCard(b, dr, adv, msg));
@@ -2325,9 +2327,9 @@
         h('li', null, h('strong', { text: 'Client time. ' }), 'The big clock at the top is the time right now in the country the client applied to. The line under the name shows what time this interview is there.'),
         h('li', null, h('strong', { text: 'Details. ' }), 'Position, country applied, salary per hour and per month, and the other facts are in the boxes under the name.'),
         h('li', null, h('strong', { text: 'Documents. ' }), 'Press View beside a document. It opens on the right, view only. It cannot be downloaded.'),
-        h('li', null, h('strong', { text: 'Score. ' }), 'Below the documents, move each of the five sliders from 0 to 20. The total out of 100 and the result (Passed, On Hold or Failed) appear by themselves.'),
-        h('li', null, h('strong', { text: 'Notes. ' }), 'The internal note is for staff only and is required. The feedback for the client is optional.'),
-        h('li', null, h('strong', { text: 'Submit. ' }), 'Press Submit score and note. After that the score is locked. The facilitator reviews it and sends the result.')),
+        h('li', null, h('strong', { text: 'Step 1, scores. ' }), 'Below the documents, move each of the five sliders from 0 to 20. The total out of 100 and the result appear by themselves.'),
+        h('li', null, h('strong', { text: 'Step 2, note. ' }), 'Opens after all five scores. The internal note is required; the feedback for the client is optional.'),
+        h('li', null, h('strong', { text: 'Step 3, submit. ' }), 'Opens after the note. Press Submit score and note. Then you are finished: the facilitator does the rest.')),
       h('button', { class: 'btn secondary', type: 'button', text: 'Watch the video tutorial', onclick: function () { iv.page = 'guide'; ivRender(); } })));
     var list = h('div', { class: 'ivdocs' }, h('h3', { text: 'Documents' }));
     if (iv.docsErr) list.appendChild(h('p', { class: 'err', text: iv.docsErr }));
@@ -2347,10 +2349,60 @@
     wrap.appendChild(ivScoreCard(b));
     return wrap;
   }
+  function stepBox(n, title, help) { return h('section', { class: 'stepbox', 'data-step': String(n) }, h('h4', { class: 'stephead' }, h('span', { class: 'stepnum', text: String(n) }), h('span', { text: 'Step ' + n + ': ' + title }), h('span', { class: 'stepmark' })), h('p', { class: 'note stepwhy', text: help || '' })); }
+  function stepSet(el, st, lockText) { el.className = 'stepbox ' + st; var mark = el.querySelector('.stepmark'), why = el.querySelector('.stepwhy'); if (why.dataset.help === undefined) why.dataset.help = why.textContent; mark.textContent = st === 'done' ? '\u2713 Done' : st === 'now' ? 'Do this now' : '\ud83d\udd12 Locked'; why.textContent = st === 'wait' ? (lockText || 'Finish the step before this one first.') : why.dataset.help; }
+  var scoreChecked = {};   // booking id -> the score version the facilitator has confirmed she checked
+  var ASSESS_RANK = { none: 0, draft: 1, submitted: 2, awaiting_advisor: 3, approved: 4, released: 5 };
+  function staffSteps(b, dr) {   // D-76: null = no step rule for this interview (the server still enforces the take-over rule)
+    var r = dr.ivScore; if (!r || ['confirmed', 'completed'].indexOf(b.status) < 0 || isHistory(b) || (!r.score && !r.takeover_required)) return null;
+    var rank = ASSESS_RANK[b.assessment_status] || 0; var boss = state.user.role === 'approver'; var tk = r.takeover; var s = r.score; var key = s ? 'v' + s.version : 'own';
+    var held = b.status === 'completed' || rank > 0; var scored = rank > 0 || (held && (!!s || boss || !!(tk && tk.status === 'approved')));
+    var checked = rank > 1 || (scored && scoreChecked[b.id] === key);
+    return { rank: rank, boss: boss, tk: tk, score: s, key: key, held: held, scored: scored, checked: checked };
+  }
+  function reloadScore(dr) { return api('GET', '/ui/api/booking/' + dr.b.id + '/interviewer-score').then(function (rr) { dr.ivScore = rr; dr.ivApplied = false; applyIvPrefill(dr); softRender(); }); }
+  function takeoverButtons(dr, msg) {
+    function decide(ok) { return function () { api('POST', '/ui/api/booking/' + dr.b.id + '/takeover/decision', { approve: ok }).then(function () { toast(ok ? 'Take-over approved.' : 'Take-over refused.', 'ok'); return reloadScore(dr); }).catch(function (e) { msg.textContent = (e && e.message) || 'This could not be saved.'; }); }; }
+    return h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', id: 'tk-approve', text: 'Approve take-over', onclick: decide(true) }), h('button', { class: 'btn secondary', type: 'button', id: 'tk-refuse', text: 'Refuse', onclick: decide(false) }));
+  }
+  function stepsCard(b, dr) {
+    var st = staffSteps(b, dr); if (!st) return null; var adv = b.company === 'RGAB' ? 'Counselor' : 'advisor'; var msg = h('p', { class: 'err', role: 'alert' });
+    var card = h('div', { class: 'card stepscard' }, h('h3', { text: 'What to do, step by step' }));
+    var done = [st.held, st.scored, st.checked, st.rank >= 2, st.rank >= 3, st.rank >= 5]; var now = done.indexOf(false);
+    var boxes = [stepBox(1, 'Mark the interview completed', 'Press it when the interview is over.'),
+      stepBox(2, 'Get the score', st.score ? 'The interviewer has sent the score.' : st.tk && st.tk.status === 'approved' ? 'Take-over approved by ' + st.tk.decided_by + '. Enter the grades in the grading form below.' : st.boss ? 'No score from the interviewer yet. As Super Admin you may enter the grades yourself.' : 'The interviewer gives the score. If the interviewer cannot, ask to take over: the Super Admin must approve.'),
+      stepBox(3, 'Check the score and note', 'Read the grades and the note below, correct them if needed, then confirm.'),
+      stepBox(4, 'Submit the assessment', 'Press "Submit assessment" below.'),
+      stepBox(5, 'Send to the ' + adv + ' for confirmation', 'Press "Send to ' + adv + ' for confirmation" below, then wait for the answer.'),
+      stepBox(6, 'Release the result', 'Opens when the ' + adv + ' has confirmed.')];
+    boxes.forEach(function (bx, i) { stepSet(bx, done[i] ? 'done' : i === now ? 'now' : 'wait', 'Finish step ' + (now + 1) + ' first.'); card.appendChild(bx); });
+    function toButton(i, action, label) { boxes[i].appendChild(h('button', { class: 'btn', type: 'button', text: label, onclick: function () { var x = document.querySelector('.drawer [data-action="' + action + '"]') || document.querySelector('.drawer #' + action); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; } })); }
+    if (now === 0) toButton(0, 'complete_interview', 'Mark interview completed');
+    if (now === 1) {
+      if (st.tk && st.tk.status === 'pending') { boxes[1].appendChild(h('p', { class: 'note', text: 'Waiting for the Super Admin. Asked by ' + st.tk.by + ': ' + st.tk.reason })); }
+      else if (!st.boss) {
+        if (st.tk && st.tk.status === 'refused') boxes[1].appendChild(h('p', { class: 'err', text: 'The last request was refused by ' + st.tk.decided_by + '.' }));
+        var why = h('input', { type: 'text', maxlength: '300', id: 'tk-reason', placeholder: 'Why can the interviewer not score?', 'aria-label': 'Reason for the take-over' });
+        boxes[1].appendChild(h('div', { class: 'ivsubmit' }, why, h('button', { class: 'btn', type: 'button', id: 'tk-ask', text: 'Ask to take over', onclick: function () { if (why.value.trim().length < 5) { msg.textContent = 'Write the reason first.'; return; } api('POST', '/ui/api/booking/' + b.id + '/takeover', { reason: why.value.trim() }).then(function () { toast('Sent to the Super Admin.', 'ok'); return reloadScore(dr); }).catch(function (e) { msg.textContent = (e && e.message) || 'This could not be sent.'; }); } })));
+      }
+    }
+    if (st.boss && st.tk && st.tk.status === 'pending' && !st.score) { boxes[1].appendChild(h('p', { class: 'note', text: st.tk.by + ' asks to take over: ' + st.tk.reason })); boxes[1].appendChild(takeoverButtons(dr, msg)); }
+    if (now === 2) boxes[2].appendChild(h('button', { class: 'btn', type: 'button', id: 'step-checked', text: 'I have checked the score and note', onclick: function () {
+      if (dr.grading && dr.grading.criteria.some(function (c) { return typeof dr.grades[c.id] !== 'number'; })) { msg.textContent = 'Enter all the grades in the grading form below first.'; return; }
+      if (dr.grading && (dr.grading.submit_note_min_length || 0) > 0 && (!dr.note || dr.note.trim().length < dr.grading.submit_note_min_length)) { msg.textContent = 'Write the note in the grading form below first.'; return; }
+      scoreChecked[b.id] = st.key; softRender(); } }));
+    if (now === 3) toButton(3, 'submit', 'Submit assessment');
+    if (now === 4) toButton(4, 'request_advisor_confirmation', 'Send to ' + adv);
+    if (now === 5) toButton(5, 'release-btn', 'Release result');
+    card.appendChild(msg); return card;
+  }
   function ivScoreCard(b) {
     var crit = b.criteria || []; var f = ivForm(b.id); var locked = !!b.score; var blocked = !locked && !!iv.blocked; var max = crit.reduce(function (s, c) { return s + c.max; }, 0);
     var started = new Date(b.start).getTime() <= Date.now() + 3600000; var scorable = ['confirmed', 'completed'].indexOf(b.status) >= 0;
-    var card = h('div', { class: 'card ivscore' }, h('h3', { text: 'Score each criterion' }));
+    var card = h('div', { class: 'card ivscore' }, h('h3', { text: 'Your score, in 3 steps' }));
+    var taken = !locked && !!b.taken_over; if (taken) blocked = true;
+    if (taken) card.appendChild(h('p', { class: 'ivblock', role: 'alert', text: 'The facilitator is scoring this interview, with the Super Admin\'s approval. There is nothing to enter here.' }));
+    var sec1 = stepBox(1, 'Give the five scores', 'Move each slider from 0 to 20. All five are needed.'), sec2 = stepBox(2, 'Write your note', 'The internal note is required, at least 10 characters.'), sec3 = stepBox(3, 'Submit', 'Check your scores and note, then submit. After that they are locked.');
     if (blocked) card.appendChild(h('p', { class: 'ivblock', role: 'alert', text: iv.blocked.reason === 'already_scored' ? 'This interview already has a score. Nothing to enter.' : 'The facilitator is scoring or editing this interview right now. You can keep reading the documents. This page unlocks by itself when she is done.' }));
     if (!scorable) { card.appendChild(h('p', { class: 'note', text: 'This interview is ' + statusLabel(b.status).toLowerCase() + ', so there is nothing to score.' })); return card; }
     if (!started && !locked) { card.appendChild(h('p', { class: 'note', text: 'Scoring opens when the interview starts.' })); return card; }
@@ -2361,24 +2413,29 @@
       return api('POST', '/ui/api/interviewer/interview/' + b.id + '/draft', { grades: g, note: f.note || '', client_feedback: f.fb || '' }).then(function (r) { iv.draftSavedAt = (r && r.saved_at) || new Date().toISOString(); dmsg.textContent = 'Draft saved ' + fmt12(iv.draftSavedAt) + '. You can close this page and come back.'; })
         .catch(function (e) { dmsg.textContent = e && e.status === 409 ? 'This interview already has a score.' : 'Draft not saved. Check your connection and press Save draft.'; }); }
     function queueDraft() { dmsg.textContent = 'Unsaved changes...'; clearTimeout(iv.draftT); iv.draftT = setTimeout(function () { saveDraft(false); }, 4000); iv.draftFlush = function () { if (iv.draftT) saveDraft(false); iv.draftFlush = null; }; }
-    function recalc() { var t = 0, all = true; crit.forEach(function (c) { if (typeof f.grades[c.id] === 'number') t += f.grades[c.id]; if (!f.touched[c.id] && !locked) all = false; }); totalEl.textContent = String(t); var w = ivResultWord(t, max); wordEl.textContent = all ? 'Result: ' + w : 'Score all criteria'; wordEl.className = 'chip ' + (all ? ivChipKind(w) : ''); }
+    function recalc() { var t = 0, all = true; crit.forEach(function (c) { if (typeof f.grades[c.id] === 'number') t += f.grades[c.id]; if (!f.touched[c.id] && !locked) all = false; }); totalEl.textContent = String(t); var w = ivResultWord(t, max); wordEl.textContent = all ? 'Result: ' + w : 'Score all criteria'; wordEl.className = 'chip ' + (all ? ivChipKind(w) : ''); gate(); }
+    var note = null, fb = null, btn = null;
+    function gate() { if (!note || (!locked && !btn)) return; var one = locked || crit.every(function (c) { return f.touched[c.id]; }); var two = one && (locked || (f.note || '').trim().length >= 10);
+      stepSet(sec1, one ? 'done' : 'now'); stepSet(sec2, !one ? 'wait' : two ? 'done' : 'now', 'Finish step 1 first.'); stepSet(sec3, !two ? 'wait' : locked ? 'done' : 'now', 'Finish step ' + (one ? 2 : 1) + ' first.');
+      note.disabled = fb.disabled = locked || blocked || !one; if (btn) btn.disabled = blocked || !two; }
     crit.forEach(function (c) {
       var cur = typeof f.grades[c.id] === 'number' ? f.grades[c.id] : 0;
       var num = h('input', { type: 'number', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label, disabled: locked || blocked });
       var rng = h('input', { type: 'range', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label + ' slider', disabled: locked || blocked });
       function set(v) { v = Math.max(0, Math.min(c.max, Math.round(Number(v) || 0))); f.grades[c.id] = v; f.touched[c.id] = true; num.value = String(v); rng.value = String(v); msg.textContent = ''; recalc(); queueDraft(); }
       rng.addEventListener('input', function () { set(rng.value); }); num.addEventListener('change', function () { set(num.value); });
-      card.appendChild(h('div', { class: 'ivcrit' }, h('span', { text: c.label + ' (0 to ' + c.max + ')' }), rng, num));
+      sec1.appendChild(h('div', { class: 'ivcrit' }, h('span', { text: c.label + ' (0 to ' + c.max + ')' }), rng, num));
     });
-    card.appendChild(h('div', { class: 'ivtotal' }, h('span', null, 'Total ', totalEl, ' / ' + max), wordEl));
-    var note = h('textarea', { 'aria-label': 'Internal note', placeholder: 'At least 10 characters', disabled: locked || blocked }); note.value = f.note || ''; note.addEventListener('input', function () { f.note = note.value; msg.textContent = ''; queueDraft(); });
-    var fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked || blocked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; queueDraft(); });
-    card.appendChild(h('div', { class: 'ivnotes' },
+    sec1.appendChild(h('div', { class: 'ivtotal' }, h('span', null, 'Total ', totalEl, ' / ' + max), wordEl));
+    card.appendChild(sec1); card.appendChild(sec2); card.appendChild(sec3);
+    note = h('textarea', { 'aria-label': 'Internal note', placeholder: 'At least 10 characters', disabled: locked || blocked }); note.value = f.note || ''; note.addEventListener('input', function () { f.note = note.value; msg.textContent = ''; queueDraft(); gate(); });
+    fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked || blocked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; queueDraft(); });
+    sec2.appendChild(h('div', { class: 'ivnotes' },
       h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note' }), h('p', { class: 'note', text: 'Staff only. The client never sees this. Required.' }), note),
       h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Optional. The facilitator can fix the wording before the result is sent.' }), fb)));
-    if (locked) card.appendChild(h('p', { class: 'ivlocked', text: 'Submitted and locked. The facilitator reviews it and sends the result. If something is wrong, tell the facilitator.' }));
+    if (locked) sec3.appendChild(h('p', { class: 'ivlocked', text: 'Submitted and locked. The facilitator reviews it and sends the result. If something is wrong, tell the facilitator.' }));
     else {
-      var btn = h('button', { class: 'btn', type: 'button', id: 'iv-submit', text: 'Submit score and note', disabled: blocked, onclick: function () {
+      btn = h('button', { class: 'btn', type: 'button', id: 'iv-submit', text: 'Submit score and note', disabled: blocked, onclick: function () {
         if (iv.busy || iv.blocked) return;
         for (var i = 0; i < crit.length; i++) if (!f.touched[crit[i].id]) { msg.textContent = 'Score ' + crit[i].label + ' first.'; return; }
         if ((f.note || '').trim().length < 10) { msg.textContent = 'Add an internal note of at least 10 characters.'; return; }
@@ -2387,10 +2444,10 @@
           .catch(function (e) { iv.busy = false; btn.textContent = 'Submit score and note'; msg.textContent = e && e.status === 409 ? 'This interview already has a score. Reload it.' : (e && e.message) || 'The score could not be saved. Try again.'; });
       } });
       var dbtn = h('button', { class: 'btn secondary', type: 'button', id: 'iv-draft', text: 'Save draft', disabled: blocked, onclick: function () { saveDraft(true); } });
-      card.appendChild(h('div', { class: 'ivsubmit' }, msg, dbtn, btn, dmsg));
+      sec3.appendChild(h('div', { class: 'ivsubmit' }, msg, btn)); card.appendChild(h('div', { class: 'ivsubmit' }, dbtn, dmsg));
       card.appendChild(h('p', { class: 'note', text: 'After you submit, the score is locked. Only the facilitator can change it, and every change is recorded with a name.' }));
     }
-    recalc(); return card;
+    recalc(); gate(); return card;
   }
   // ---- D-68 Aira's side of the interviewer score: edit everything (reason + history by name), use it in the company's grading form, see who changed what.
   function ivDiffText(before, after, crit) {
@@ -2411,7 +2468,7 @@
     return h('div', { class: 'banner lockbanner', role: 'alert' }, h('strong', { text: e.role === 'interviewer' ? 'The interviewer is scoring this interview right now' : (e.by || 'Someone') + ' is editing this score right now' }), h('span', { text: ' (since ' + fmt12(e.since) + '). Do not score or edit it: the page updates by itself and unlocks when they finish.' }));
   }
   function ivAiraCard(dr) {
-    var r = dr.ivScore; if (!r || !r.score) return null; var s = r.score; var crit = r.criteria || []; var sent = !!s.sent_to_company || !!(dr.edit && !dr.edit.mine); var max = crit.reduce(function (a, c) { return a + c.max; }, 0);
+    var r = dr.ivScore; if (!r || !r.score) return null; var s = r.score; var crit = r.criteria || []; var gs = staffSteps(dr.b, dr); var sent = !!s.sent_to_company || !!(dr.edit && !dr.edit.mine) || !!(gs && !gs.held); var max = crit.reduce(function (a, c) { return a + c.max; }, 0);
     var card = h('div', { class: 'card ivaira' }, h('div', { class: 'ivaira-head' }, h('h3', { text: "Interviewer's score" }), chip(sent ? 'Sent to the company' : (s.version > 1 ? 'Edited - waiting for you' : 'Waiting for you'), sent ? 'ok' : 'warn')),
       h('p', { class: 'note', text: 'Scored by ' + (s.by || 'the interviewer') + ' on ' + localDate(s.submitted_at) + ' ' + fmt12(s.submitted_at) + ' (Dubai). Locked for the interviewer. You can change everything here until you send it to the company; every change is recorded with your name.' }));
     var vals = {}; var inputs = {};
@@ -2444,20 +2501,22 @@
       tick++; var id = dr.b.id;
       var p = dr.iHold && tick % 3 === 0 ? api('POST', '/ui/api/booking/' + id + '/editing', {}).then(function (r) { return r.ok ? api('GET', '/ui/api/booking/' + id + '/editing') : { lock: { by: r.by, role: r.role, since: r.since, mine: false } }; }) : api('GET', '/ui/api/booking/' + id + '/editing');
       p.then(function (r) { if (state.drawer !== dr) return; var nl = r.lock || null; if (JSON.stringify(nl) !== JSON.stringify(dr.edit || null)) { dr.edit = nl; softRender(); } }).catch(function () {});
-      if (tick % 2 === 0 && !dr.iHold && !dr.ivMismatch) api('GET', '/ui/api/booking/' + id + '/interviewer-score').then(function (rr) { if (state.drawer !== dr || dr.iHold) return; var ae = document.activeElement; if (ae && ae.closest && ae.closest('.ivaira, .gradecard') && ae.tagName !== 'BODY') return; var before = JSON.stringify(dr.ivScore && [dr.ivScore.score && dr.ivScore.score.version, dr.ivScore.score && dr.ivScore.score.sent_to_company, (dr.ivScore.history || []).length]); var after = JSON.stringify([rr.score && rr.score.version, rr.score && rr.score.sent_to_company, (rr.history || []).length]); if (before !== after) { dr.ivScore = rr; dr.ivApplied = false; applyIvPrefill(dr); softRender(); } }).catch(function () {});   // the interviewer's score card appears (or updates) in an open interview by itself, unless she is typing
+      if (tick % 2 === 0 && !dr.iHold && !dr.ivMismatch) api('GET', '/ui/api/booking/' + id + '/interviewer-score').then(function (rr) { if (state.drawer !== dr || dr.iHold) return; var ae = document.activeElement; if (ae && ae.closest && ae.closest('.ivaira, .gradecard') && ae.tagName !== 'BODY') return; var before = JSON.stringify(dr.ivScore && [dr.ivScore.takeover && dr.ivScore.takeover.status, dr.ivScore.score && dr.ivScore.score.version, dr.ivScore.score && dr.ivScore.score.sent_to_company, (dr.ivScore.history || []).length]); var after = JSON.stringify([rr.takeover && rr.takeover.status, rr.score && rr.score.version, rr.score && rr.score.sent_to_company, (rr.history || []).length]); if (before !== after) { dr.ivScore = rr; dr.ivApplied = false; applyIvPrefill(dr); softRender(); } }).catch(function () {});   // the interviewer's score card appears (or updates) in an open interview by itself, unless she is typing
     }, 5000);
   }
   function scoresTab() {
     var rows = Array.isArray(state.tabData.scores) ? state.tabData.scores : [];
     var live = Array.isArray(state.tabData.editing) ? state.tabData.editing : [];
     var card = h('div', { class: 'card' }, live.length ? h('div', { class: 'banner lockbanner', role: 'status' }, h('strong', { text: 'Being scored now: ' }), live.map(function (x) { return h('span', { class: 'lockitem' }, (x.client_name || 'An interview') + ' (' + x.company + ') by ' + (x.role === 'interviewer' ? 'the interviewer' : x.by) + ' since ' + fmt12(x.since) + '  '); })) : null, h('h2', { text: 'Interviewer scores' }), h('p', { class: 'note', text: 'Scores the interviewer has submitted that are not yet sent to the company. Open one to review, edit, and submit it through the usual form. Then release the result as always.' }));
-    if (!rows.length) card.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
+    var asks = Array.isArray(state.tabData.takeovers) ? state.tabData.takeovers : [];
+    asks.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - ' + r.by + ' asks to take over: ' + r.reason })), chip('Take-over', 'warn'), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
+    if (!rows.length && !asks.length) card.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
     rows.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' })), chip('Total ' + r.total, ''), r.edited ? chip('Edited', 'warn') : null, r.unseen ? chip('New', 'warn') : null, h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
     return card;
   }
   function pollScores() {
     if (!state.user || !(state.user.role === 'facilitator' || state.user.role === 'approver')) return; var ps = liveSession;
-    api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { var n = x && Array.isArray(x.items) ? x.items.length : 0; if (ps === liveSession && state.user) alertOnRise('scores', n); if (n !== state.scoresWaiting) { state.scoresWaiting = n; var b = document.querySelector('nav.tabs button[data-tab="scores"]'); if (b) b.textContent = n > 0 ? 'Interviewer scores (' + n + ')' : 'Interviewer scores'; } }).catch(function () {});
+    api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { var n = (x && Array.isArray(x.items) ? x.items.length : 0) + (state.user && state.user.role === 'approver' && x && Array.isArray(x.takeovers) ? x.takeovers.length : 0); if (ps === liveSession && state.user) alertOnRise('scores', n); if (n !== state.scoresWaiting) { state.scoresWaiting = n; var b = document.querySelector('nav.tabs button[data-tab="scores"]'); if (b) b.textContent = n > 0 ? 'Interviewer scores (' + n + ')' : 'Interviewer scores'; } }).catch(function () {});
   }
   // ---- D-69 change password: forced for a temporary password (the interview@ login), otherwise from the top bar
   function passwordView(forced) {
@@ -2557,7 +2616,7 @@
     if (t === 'duplicates') jobs.push(api('GET', '/ui/api/duplicates').then(function (x) { state.tabData.duplicates = x; state.warnDup = x && Number.isInteger(x.open) ? x.open : 0; }).catch(function () { state.tabData.duplicates = { items: [], open: 0 }; state.error = 'The duplicate people list could not be loaded.'; }));
     if (t === 'acceptance') jobs.push(api('GET', '/ui/api/acceptance?days=' + (state.accDays || 90)).then(function (x) { state.tabData.acceptance = x; }).catch(function () { state.tabData.acceptance = { counts: {}, by_company: {}, warnings: [] }; state.error = 'The results overview could not be loaded.'; }));
     if (t === 'exceptions') jobs.push(api('GET', '/ui/api/exceptions').then(function (x) { state.tabData.exceptions = x; state.exceptionsPending = x && Number.isInteger(x.pending) ? x.pending : 0; }).catch(function () { state.tabData.exceptions = { items: [], pending: 0 }; state.error = 'The client exceptions list could not be loaded.'; }));
-    if (t === 'scores') { jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.scoresWaiting = state.tabData.scores.length; }).catch(function () { state.tabData.scores = []; })); jobs.push(api('GET', '/ui/api/editing-now').then(function (x) { state.tabData.editing = x.items || []; }).catch(function () { state.tabData.editing = []; })); }
+    if (t === 'scores') { jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.takeovers = x.takeovers || []; state.scoresWaiting = state.tabData.scores.length + (state.user && state.user.role === 'approver' ? state.tabData.takeovers.length : 0); }).catch(function () { state.tabData.scores = []; })); jobs.push(api('GET', '/ui/api/editing-now').then(function (x) { state.tabData.editing = x.items || []; }).catch(function () { state.tabData.editing = []; })); }
     if (t === 'conflicts') jobs.push(api('GET', '/ui/api/presence-conflicts').then(function (x) { state.tabData.conflicts = x; state.conflictsUnread = 0; api('POST', '/ui/api/presence-conflicts/seen', {}).catch(function () {}); }).catch(function () { state.tabData.conflicts = []; state.error = 'The client conflicts list could not be loaded.'; }));
     if (t === 'links') jobs.push(api('GET', '/ui/api/links').then(function (l) { state.tabData.links = l; }));
     if (t === 'management') {
