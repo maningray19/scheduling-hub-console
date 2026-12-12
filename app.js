@@ -1547,6 +1547,28 @@
   }
 
   // ------------------------------------------------------------ drawer
+  // drafts and "continue where you left off": kept on the server for each person, so they survive closing the app and follow to another device
+  var boxWait = {};
+  function saveBox(kind, booking, data) { var k = kind + booking; var w = boxWait[k]; if (w) { clearTimeout(w.t); delete boxWait[k]; } return api('POST', '/ui/api/draft-box', { kind: kind, booking: booking, data: data }); }
+  function queueBox(kind, booking, data, note) { var k = kind + booking; if (boxWait[k]) clearTimeout(boxWait[k].t); if (note) note.textContent = 'Unsaved changes...'; var go = function () { saveBox(kind, booking, data).then(function () { if (note) note.textContent = 'Draft saved. You can close this and continue later.'; }).catch(function () { if (note) note.textContent = 'Draft not saved. Check your connection.'; }); }; boxWait[k] = { t: setTimeout(go, 2000), go: go }; }
+  function flushBoxes() { Object.keys(boxWait).forEach(function (k) { var w = boxWait[k]; clearTimeout(w.t); delete boxWait[k]; w.go(); }); if (typeof iv === 'object' && iv && iv.draftFlush) iv.draftFlush(); }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && state.user) flushBoxes(); });
+  function savePlace(id, b) { if (!state.user || !b) return; saveBox('place', id, { tab: limited() ? '' : state.tab, name: ((b.details || {}).client_name) || 'an interview', company: b.company, start: b.start }).then(function () { state.resume = null; }).catch(function () {}); }
+  function resumeCard() {
+    if (state.resume === undefined) { state.resume = null; var who = state.user; api('GET', '/ui/api/resume').then(function (x) { if (state.user !== who || !x) return; state.resume = x; if (x.place && !state.drawer) { if (limited()) ivRender(); else renderMain(); } }).catch(function () {}); }
+    var r = state.resume; var p = r && r.place; if (!p || state.resumeClosed) return null;
+    var unsent = (r.unsent || []).indexOf(p.booking_id) >= 0;
+    return h('div', { class: 'card resumecard', role: 'status' }, h('div', null, h('strong', { text: 'Continue where you left off' }), h('p', { class: 'note', text: (p.company ? p.company + ': ' : '') + p.name + (p.start ? ', interview ' + localDate(p.start) + ' ' + localTime(p.start) : '') + (unsent ? '. You have an unsent draft.' : '') })),
+      h('button', { class: 'btn', type: 'button', id: 'resume-go', text: 'Continue', onclick: function () { state.resumeClosed = true; if (limited()) ivOpen(p.booking_id); else { if (p.tab) state.tab = p.tab; openDrawer(p.booking_id); } } }),
+      h('button', { class: 'btn secondary', type: 'button', id: 'resume-close', 'aria-label': 'Close', text: '\u00d7', onclick: function (e) { state.resumeClosed = true; var c = e.target.closest('.resumecard'); if (c) c.remove(); } }));
+  }
+  function loadDrafts(dr, id) {
+    api('GET', '/ui/api/booking/' + id + '/drafts').then(function (x) {
+      if (state.drawer !== dr) return; dr.drafts = x || {}; var g = dr.drafts.grading;
+      if (g && !gradeMemo[id]) { gradeMemo[id] = { grades: g.grades || {}, note: g.note || '' }; if (dr.grading) { dr.grades = gradeMemo[id].grades; dr.note = gradeMemo[id].note; } }
+      if (g || dr.drafts.comments) softRender();
+    }).catch(function () {});
+  }
   var gradeMemo = Object.create(null);   // grades and note typed for an interview stay while the card is closed and opened again, until the assessment is submitted
   function openDrawer(id) {
     var seed = limited() ? null : (state.items || []).concat(state.wide || []).filter(function (i) { return i.id === id; })[0];   // the calendar already knows the core's facts: show them at once
@@ -1555,7 +1577,9 @@
     return api('GET', limited() ? '/ui/api/interviewer/interview/' + id : '/ui/api/booking/' + id).then(function (b) {
       if (state.drawer !== dr) return;
       dr.loading = false; dr.seeded = false; dr.b = b; renderMain();
+      savePlace(id, b);
       if (limited()) return;
+      loadDrafts(dr, id);
       if (!seed) { loadDrawerExtras(id, b); loadDupes(id, b); }
     }).catch(function (e) { if (state.drawer !== dr) return; dr.loading = false; dr.error = e.message; renderMain(); });
   }
@@ -1650,7 +1674,7 @@
       Object.keys(dr.loadErrors).map(function (key) { return h('p', { text: key + ': ' + dr.loadErrors[key] }); })));
     box.appendChild(h('button', { class: 'btn secondary', type: 'button', text: 'Refresh company details', onclick: function () { openDrawer(b.id); } }));
     var lockedByOther = !!(dr.edit && !dr.edit.mine);
-    function rememberGrades() { gradeMemo[b.id] = { grades: dr.grades, note: dr.note || '' }; }
+    function rememberGrades() { gradeMemo[b.id] = { grades: dr.grades, note: dr.note || '' }; queueBox('grading', b.id, { grades: dr.grades, note: dr.note || '' }, document.getElementById('grade-draft-msg')); }
     function run(action) {
       var payload = { action: action };
       if (action === 'mark_not_completed') { payload.params = { disposition_code: 'client_disconnected_no_rejoin' }; payload.note = INCOMPLETE_EXPLANATION; }
@@ -1662,7 +1686,7 @@
         payload.grades = gv; if (dr.note && dr.note.trim()) payload.note = dr.note.trim();
       }
       var pre = (action === 'submit' && dr.grading && b.assessment_status === 'none' && dr.grading.supports_draft !== false) ? api('POST', '/ui/api/booking/' + b.id + '/action', { action: 'save_draft', grades: payload.grades, note: payload.note }) : Promise.resolve();   // one press: save the draft, then submit
-      return pre.then(function () { return api('POST', '/ui/api/booking/' + b.id + '/action', payload); }).then(function (reply) { if (action === 'submit') delete gradeMemo[b.id]; if (recordCompanyAction(b, action, reply)) softRender(); return refreshAll(); }).then(function () { openDrawer(b.id); }).catch(function (x) {
+      return pre.then(function () { return api('POST', '/ui/api/booking/' + b.id + '/action', payload); }).then(function (reply) { if (action === 'submit') { delete gradeMemo[b.id]; if (dr.drafts) delete dr.drafts.grading; saveBox('grading', b.id, null).catch(function () {}); } if (recordCompanyAction(b, action, reply)) softRender(); return refreshAll(); }).then(function () { openDrawer(b.id); }).catch(function (x) {
         if (x.code === 'not_applicable' || /Interview Workspace/.test(String(x.message))) { msg.className = 'note'; msg.textContent = b.company + ' records grades in its own Interview Workspace and does not accept them from the Command Center yet. The request to allow it here has been sent to ' + b.company + '; until it is switched on, save or submit this assessment in the ' + b.company + ' Interview Workspace.'; return; }
         msg.className = 'err'; msg.textContent = friendlyError(x, b);
       });
@@ -1680,7 +1704,7 @@
       box.appendChild(h('div', { class: 'card gradecard' }, h('h3', { text: 'Assessment grades' }),
         gcrit.map(function (c) { return h('div', { class: 'field' }, h('label', { for: 'gr-' + c.id, text: c.label + ' (0 to ' + c.max + ')' }), h('input', { type: 'number', disabled: lockedByOther || !!(gate && !gate.scored), id: 'gr-' + c.id, min: '0', max: String(c.max), step: '1', value: typeof dr.grades[c.id] === 'number' ? String(dr.grades[c.id]) : '', oninput: function (e) { dr.grades[c.id] = e.target.value === '' ? undefined : Number(e.target.value); gsum(); rememberGrades(); } })); }),
         h('div', { class: 'field' }, h('label', { for: 'gr-note', text: dr.grading.submit_note_min_length ? 'Note (required to submit, at least ' + dr.grading.submit_note_min_length + ' characters)' : 'Note (optional)' }), h('textarea', { disabled: lockedByOther || !!(gate && !gate.scored), id: 'gr-note', rows: '3', maxlength: '2000', oninput: function (e) { dr.note = e.target.value; rememberGrades(); } }, dr.note || '')),
-        h('p', null, 'Total: ', gtotal), h('p', { class: 'note', text: 'Your grades stay while you work. "Submit assessment" also saves the draft for you, so you type them once. The company checks the grades with its own rules.' })));
+        h('p', null, 'Total: ', gtotal), h('div', { class: 'ivsubmit' }, h('button', { class: 'btn secondary', type: 'button', id: 'grade-draft', text: 'Save draft', disabled: lockedByOther, onclick: function () { rememberGrades(); flushBoxes(); } }), h('span', { class: 'note', id: 'grade-draft-msg', role: 'status' })), h('p', { class: 'note', text: 'Your grades stay while you work. "Submit assessment" also saves the draft for you, so you type them once. The company checks the grades with its own rules.' })));
       gsum();
     }
     if (isHistory(b)) {
@@ -2058,7 +2082,7 @@
   }
   function endSession() {
     if (typeof setToken === 'function' && typeof getToken === 'function' && getToken()) setToken(null);
-    stopLive(); if (conflictsTimer) { clearTimeout(conflictsTimer); conflictsTimer = null; } state.conflictsUnread = 0; state.exceptionsPending = 0; alertPrev = { conflicts: null, exceptions: null, scores: null }; state.scoresWaiting = 0; (function () { var b = document.querySelector('.aira-alerts'); if (b) b.parentNode.removeChild(b); })(); state.warnDup = 0; state.warnAcc = 0; liveSession++; setToken(null); pendingActionState = Object.create(null); pendingActionVersions = Object.create(null); state.user = null; state.drawer = null; state.items = []; state.tabData = {}; state.wide = null; state.controls = null; state.notices = null; state.loaded = null; state.error = null;
+    stopLive(); if (conflictsTimer) { clearTimeout(conflictsTimer); conflictsTimer = null; } state.conflictsUnread = 0; state.exceptionsPending = 0; state.resume = undefined; state.resumeClosed = false; boxWait = {}; alertPrev = { conflicts: null, exceptions: null, scores: null }; state.scoresWaiting = 0; (function () { var b = document.querySelector('.aira-alerts'); if (b) b.parentNode.removeChild(b); })(); state.warnDup = 0; state.warnAcc = 0; liveSession++; setToken(null); pendingActionState = Object.create(null); pendingActionVersions = Object.create(null); state.user = null; state.drawer = null; state.items = []; state.tabData = {}; state.wide = null; state.controls = null; state.notices = null; state.loaded = null; state.error = null;
     calEpoch++; calCache = []; resCache = {}; calPending = {};
     ivCloseView(); ivKeepAlive(false); iv.items = null; iv.id = null; iv.detail = null; iv.forms = {}; iv.docs = null; iv.mode = 'today'; iv.page = ''; iv.guideShown = false;
     live.revision = ''; live.fingerprint = ''; live.items = []; live.unread = 0; live.dirty = false; live.drawerPending = false;
@@ -2288,7 +2312,7 @@
     api('GET', '/ui/api/interviewer/calendar?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)).then(function (c) { iv.items = c.items || []; iv.error = ''; })
       .catch(function () { iv.error = 'The interviews could not be loaded. Try again.'; if (!iv.items) iv.items = []; }).then(function () { iv.loading = false; ivRender(); });
   }
-  function ivRender() { var m = document.getElementById('main'); if (!m) return; m.textContent = ''; m.appendChild(iv.page === 'clock' && !iv.id ? ivClockPage() : iv.page === 'guide' && !iv.id ? ivGuidePage() : iv.id ? ivWorkspace() : ivHome());
+  function ivRender() { var m = document.getElementById('main'); if (!m) return; m.textContent = ''; var rc = !iv.id && !iv.page ? resumeCard() : null; if (rc) m.appendChild(rc); m.appendChild(iv.page === 'clock' && !iv.id ? ivClockPage() : iv.page === 'guide' && !iv.id ? ivGuidePage() : iv.id ? ivWorkspace() : ivHome());
     document.querySelectorAll('nav.ivnav button').forEach(function (b) { b.setAttribute('aria-selected', String((b.getAttribute('data-page') || '') === (iv.id ? '' : iv.page))); }); }
   // D-71: the interviewer's own guide (narrated video + the same steps in writing). Shown first on the very first visit, then always one tap away in the menu (left on a computer, bottom on a phone).
   function ivGuideSeen() { try { return window.localStorage.getItem('pic_iv_guide_seen') === '1'; } catch (e) { return false; } }
@@ -2381,7 +2405,7 @@
   function ivOpen(id) {
     iv.id = id; iv.draftSavedAt = null; iv.detail = null; iv.detailErr = ''; iv.docs = null; iv.docsErr = ''; ivCloseView(); iv.msg = ''; iv.blocked = null; iv.dirty = false; ivKeepAlive(true); ivWatch(true); ivRender();
     api('GET', '/ui/api/interviewer/interview/' + id + '/editing').then(function (r) { if (iv.id === id && r.lock && r.lock.staff && !r.lock.mine) { iv.blocked = { reason: 'held', staff: true }; ivRender(); } }).catch(function () {});
-    api('GET', '/ui/api/interviewer/interview/' + id).then(function (b) { if (iv.id !== id) return; iv.detail = b; if (b.score) { var f = ivForm(id); f.grades = b.score.grades; f.note = b.score.note; f.fb = b.score.client_feedback || ''; } else if (b.draft) { var fd = ivForm(id); if (!Object.keys(fd.touched).length && !fd.note && !fd.fb) { Object.keys(b.draft.grades || {}).forEach(function (k) { fd.grades[k] = b.draft.grades[k]; fd.touched[k] = true; }); fd.note = b.draft.note || ''; fd.fb = b.draft.client_feedback || ''; iv.draftSavedAt = b.draft.saved_at; } } ivRender(); })
+    api('GET', '/ui/api/interviewer/interview/' + id).then(function (b) { if (iv.id !== id) return; iv.detail = b; savePlace(id, b); if (b.score) { var f = ivForm(id); f.grades = b.score.grades; f.note = b.score.note; f.fb = b.score.client_feedback || ''; } else if (b.draft) { var fd = ivForm(id); if (!Object.keys(fd.touched).length && !fd.note && !fd.fb) { Object.keys(b.draft.grades || {}).forEach(function (k) { fd.grades[k] = b.draft.grades[k]; fd.touched[k] = true; }); fd.note = b.draft.note || ''; fd.fb = b.draft.client_feedback || ''; iv.draftSavedAt = b.draft.saved_at; } } ivRender(); })
       .catch(function () { if (iv.id === id) { iv.detailErr = 'This interview could not be opened.'; ivRender(); } });
     api('GET', '/ui/api/booking/' + id + '/documents').then(function (l) { if (iv.id !== id) return; iv.docs = l.items || []; ivRender(); }).catch(function (e) { if (iv.id === id) { iv.docsErr = e && (e.status === 403 || e.status === 404) ? 'The documents are not available for this interview right now. The company opens them from 2 hours before until 2 hours after the interview.' : 'The documents could not be loaded. Try again.'; ivRender(); } });
   }
@@ -2624,6 +2648,13 @@
     var others = !!(dr.edit && !dr.edit.mine); var note = h('textarea', { 'aria-label': 'Internal note', disabled: others }); note.value = s.note || ''; var fb = h('textarea', { 'aria-label': 'Feedback for the client', disabled: others }); fb.value = s.client_feedback || '';
     card.appendChild(h('div', { class: 'ivnotes' }, h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note (staff only)' }), note, bigButton(note, 'Internal note (staff only)'), aiHelp(note, 'internal')), h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Kept here for you. It reaches the client only if the company\'s result e-mail supports it.' }), fb, bigButton(fb, 'Feedback for the client'), aiHelp(fb, 'client', note))));
     card.appendChild(copyWatch(note, fb));
+    var saved = dr.drafts && dr.drafts.comments; if (saved && saved.version === s.version && !others) { note.value = saved.note; fb.value = saved.fb; if (!sent && saved.grades) { crit.forEach(function (c) { if (typeof saved.grades[c.id] === 'number') { vals[c.id] = saved.grades[c.id]; inputs[c.id].value = String(saved.grades[c.id]); } }); tot(); } }
+    if (!others) {
+      var dmsg = h('span', { class: 'note', role: 'status', text: saved && saved.version === s.version ? 'Your saved draft is shown. It is not sent until you press Save.' : '' });
+      var keep = function () { dr.drafts = dr.drafts || {}; dr.drafts.comments = { version: s.version, note: note.value, fb: fb.value, grades: vals }; queueBox('comments', dr.b.id, dr.drafts.comments, dmsg); };
+      note.addEventListener('input', keep); fb.addEventListener('input', keep); crit.forEach(function (c) { inputs[c.id].addEventListener('change', keep); });
+      card.appendChild(h('div', { class: 'ivsubmit' }, h('button', { class: 'btn secondary', type: 'button', id: 'comments-draft', text: 'Save draft', onclick: function () { keep(); flushBoxes(); } }), dmsg));
+    }
     var hb = holdBox(dr.b, dr, ivResultWord(s.total, max)); if (hb) card.appendChild(hb);
     if (sent && !others) {
       var why2 = h('input', { type: 'text', maxlength: '200', placeholder: 'Reason for the change (optional, recorded)', 'aria-label': 'Reason for the comment change' }); var msg2 = h('p', { class: 'err', role: 'alert' });
@@ -2631,7 +2662,7 @@
       card.appendChild(h('div', { class: 'ivsubmit' }, why2, h('button', { class: 'btn', type: 'button', id: 'save-comments', text: 'Save comments', onclick: function () {
         if ((note.value || '').trim().length < 10) { msg2.textContent = 'The internal note needs at least 10 characters.'; return; }
         if (sameText(note.value, fb.value)) { msg2.textContent = COPY_WARNING; return; }
-        api('POST', '/ui/api/booking/' + dr.b.id + '/interviewer-score/comments', { note: note.value.trim(), client_feedback: (fb.value || '').trim(), reason: why2.value.trim() }).then(function () { toast('Comments saved. The change is in the history.', 'ok'); return api('GET', '/ui/api/booking/' + dr.b.id + '/interviewer-score'); }).then(function (rr) { dr.ivScore = rr; softRender(); }).catch(function (e) { msg2.textContent = (e && e.message) || 'The change could not be saved.'; });
+        api('POST', '/ui/api/booking/' + dr.b.id + '/interviewer-score/comments', { note: note.value.trim(), client_feedback: (fb.value || '').trim(), reason: why2.value.trim() }).then(function () { toast('Comments saved. The change is in the history.', 'ok'); if (dr.drafts) delete dr.drafts.comments; saveBox('comments', dr.b.id, null).catch(function () {}); return api('GET', '/ui/api/booking/' + dr.b.id + '/interviewer-score'); }).then(function (rr) { dr.ivScore = rr; softRender(); }).catch(function (e) { msg2.textContent = (e && e.message) || 'The change could not be saved.'; });
       } }))); card.appendChild(msg2);
     }
     if (!sent) {
@@ -2639,7 +2670,7 @@
       var save = h('button', { class: 'btn', type: 'button', text: 'Save changes', onclick: function () {
         if ((note.value || '').trim().length < 10) { msg.textContent = 'The internal note needs at least 10 characters.'; return; }
         if (sameText(note.value, fb.value)) { msg.textContent = COPY_WARNING; return; }
-        save.disabled = true; api('POST', '/ui/api/booking/' + dr.b.id + '/interviewer-score/edit', { grades: vals, note: note.value.trim(), client_feedback: (fb.value || '').trim(), reason: reason.value.trim() }).then(function () { toast('Score updated. The change is in the history.', 'ok'); dr.ivApplied = false; delete gradeMemo[dr.b.id]; return api('GET', '/ui/api/booking/' + dr.b.id + '/interviewer-score'); })
+        save.disabled = true; api('POST', '/ui/api/booking/' + dr.b.id + '/interviewer-score/edit', { grades: vals, note: note.value.trim(), client_feedback: (fb.value || '').trim(), reason: reason.value.trim() }).then(function () { toast('Score updated. The change is in the history.', 'ok'); if (dr.drafts) delete dr.drafts.comments; saveBox('comments', dr.b.id, null).catch(function () {}); dr.ivApplied = false; delete gradeMemo[dr.b.id]; return api('GET', '/ui/api/booking/' + dr.b.id + '/interviewer-score'); })
           .then(function (rr) { dr.ivScore = rr; applyIvPrefill(dr); softRender(); }).catch(function (e) { save.disabled = false; msg.textContent = (e && e.message) || 'The change could not be saved.'; });
       } });
       card.appendChild(h('div', { class: 'ivsubmit' }, reason, save)); card.appendChild(msg);
@@ -2747,6 +2778,7 @@
     var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
     if (state.fx) { body.classList.add('enter'); state.fx = false; }
     var nb = noticesBar(); if (nb) m.appendChild(nb);
+    var rc = resumeCard(); if (rc) m.appendChild(rc);
     if (state.error) m.appendChild(h('div', { class: 'notice', role: 'alert' }, ['calendar', 'queues', 'results'].indexOf(state.tab) < 0 ? h('p', { text: state.error }) : null, h('button', { class: 'btn secondary', type: 'button', text: 'Retry loading', onclick: function () { refreshTab(); } })));
     var oldGate = document.querySelector('.gate'); if (oldGate) oldGate.remove(); var gate = gateOverlay(); if (gate) { document.body.appendChild(gate); setTimeout(gate.__check, 30); }
     m.appendChild(body); var d = drawerEl(); if (d) m.appendChild(d);
