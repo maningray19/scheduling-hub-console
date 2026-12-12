@@ -1473,6 +1473,7 @@
         if (state.drawer !== dr) return; var items = (dd && dd.items) || []; var x = state.drawer.extra = state.drawer.extra || {};
         var txt = items.length ? items.map(function (i) { return i.label; }).join(', ') : 'None uploaded'; state.drawer.docItems = items; x.docs = txt; softRender();
       }).catch(function (e) { failed('documents', e); }).then(settle);
+      if (isFacRole && !isHistory(b) && typeof startEditPoll === 'function') startEditPoll(dr);
       if (isFacRole && !isHistory(b) && !quiet) api('GET', '/ui/api/booking/' + id + '/interviewer-score').then(function (rr) { if (state.drawer !== dr) return; dr.ivScore = rr; applyIvPrefill(dr); softRender(); }).catch(function () {});
       if (isFacRole && !isHistory(b) && ['released'].indexOf(b.assessment_status) >= 0 && !dr.recipients) api('GET', '/ui/api/booking/' + id + '/recipients').then(function (r) { if (state.drawer === dr && r) { dr.recipients = r; softRender(); } }).catch(function () {});
       if (isFacRole && b.company === 'RGAB' && !isHistory(b)) api('GET', '/ui/api/lists/confirmations?company=RGAB').then(function (r) {
@@ -1498,6 +1499,7 @@
     if (dr.dups && dr.dups.length) box.appendChild(h('div', { class: 'dupwarn', role: 'alert' }, h('strong', { text: 'Possible duplicate: this client has another interview with ' + b.company + '.' }),
       h('ul', null, dr.dups.map(function (x) { return h('li', { text: dupText(x) }); })), h('p', { text: 'Use ONE interview for the result. Do not release or send a second result for the same client. Tell the owner if both should stay.' })));
     var pendingCard = pendingActionCard(b); if (pendingCard) box.appendChild(pendingCard);
+    var lb = lockBanner(dr); if (lb) box.appendChild(lb);
     var ivCard = ivAiraCard(dr); if (ivCard) box.appendChild(ivCard);
     var detailNotice = detailLookupNotice(b); if (detailNotice) box.appendChild(h('p', { class: 'note', text: detailNotice }));
     var rows = [['Interview', localDate(b.start) + ' ' + localTime(b.start) + '-' + localTime(b.end) + ' (Dubai)'], ['Interview status', statusLabel(b.status)], ['Job position', d.job_position || xx.job_position || dash], ['Program applied', d.program_applied || dash, !d.program_applied && !(dr.pending > 0)], ['Country applied', d.country_applied || dash], ['Salary', d.salary || dash], ['Nationality', d.nationality || dash],
@@ -1516,6 +1518,7 @@
       h('strong', { text: 'Some company details could not be checked' }),
       Object.keys(dr.loadErrors).map(function (key) { return h('p', { text: key + ': ' + dr.loadErrors[key] }); })));
     box.appendChild(h('button', { class: 'btn secondary', type: 'button', text: 'Refresh company details', onclick: function () { openDrawer(b.id); } }));
+    var lockedByOther = !!(dr.edit && !dr.edit.mine);
     function rememberGrades() { gradeMemo[b.id] = { grades: dr.grades, note: dr.note || '' }; }
     function run(action) {
       var payload = { action: action };
@@ -1543,8 +1546,8 @@
       var gcrit = dr.grading.criteria; var gmax = dr.grading.total_max || gcrit.reduce(function (n, c) { return n + c.max; }, 0); var gtotal = h('strong', { id: 'grade-total', text: '0 / ' + gmax });
       var gsum = function () { var t = 0; gcrit.forEach(function (c) { var v = dr.grades[c.id]; if (typeof v === 'number' && isFinite(v)) t += v; }); gtotal.textContent = t + ' / ' + gmax + (dr.grading.pass_mark ? ' (pass mark ' + dr.grading.pass_mark + ')' : ''); };
       box.appendChild(h('div', { class: 'card gradecard' }, h('h3', { text: 'Assessment grades' }),
-        gcrit.map(function (c) { return h('div', { class: 'field' }, h('label', { for: 'gr-' + c.id, text: c.label + ' (0 to ' + c.max + ')' }), h('input', { type: 'number', id: 'gr-' + c.id, min: '0', max: String(c.max), step: '1', value: typeof dr.grades[c.id] === 'number' ? String(dr.grades[c.id]) : '', oninput: function (e) { dr.grades[c.id] = e.target.value === '' ? undefined : Number(e.target.value); gsum(); rememberGrades(); } })); }),
-        h('div', { class: 'field' }, h('label', { for: 'gr-note', text: dr.grading.submit_note_min_length ? 'Note (required to submit, at least ' + dr.grading.submit_note_min_length + ' characters)' : 'Note (optional)' }), h('textarea', { id: 'gr-note', rows: '3', maxlength: '2000', oninput: function (e) { dr.note = e.target.value; rememberGrades(); } }, dr.note || '')),
+        gcrit.map(function (c) { return h('div', { class: 'field' }, h('label', { for: 'gr-' + c.id, text: c.label + ' (0 to ' + c.max + ')' }), h('input', { type: 'number', disabled: lockedByOther, id: 'gr-' + c.id, min: '0', max: String(c.max), step: '1', value: typeof dr.grades[c.id] === 'number' ? String(dr.grades[c.id]) : '', oninput: function (e) { dr.grades[c.id] = e.target.value === '' ? undefined : Number(e.target.value); gsum(); rememberGrades(); } })); }),
+        h('div', { class: 'field' }, h('label', { for: 'gr-note', text: dr.grading.submit_note_min_length ? 'Note (required to submit, at least ' + dr.grading.submit_note_min_length + ' characters)' : 'Note (optional)' }), h('textarea', { disabled: lockedByOther, id: 'gr-note', rows: '3', maxlength: '2000', oninput: function (e) { dr.note = e.target.value; rememberGrades(); } }, dr.note || '')),
         h('p', null, 'Total: ', gtotal), h('p', { class: 'note', text: 'Your grades stay while you work. "Submit assessment" also saves the draft for you, so you type them once. The company checks the grades with its own rules.' })));
       gsum();
     }
@@ -1566,8 +1569,8 @@
       box.appendChild(h('div', { class: 'actions' },
         act('Mark interview completed', 'complete_interview', sched), act('Mark no-show', 'mark_no_show', sched),
         act('Interview Not Completed', 'mark_not_completed', sched && Date.parse(b.start) <= Date.now()),
-        (dr.grading && dr.grading.supports_draft === false) ? null : act('Save assessment draft', 'save_draft', done && b.assessment_status === 'none'),
-        act('Submit assessment', 'submit', done && (b.assessment_status === 'draft' || (!!dr.grading && b.assessment_status === 'none'))),
+        (dr.grading && dr.grading.supports_draft === false) ? null : act('Save assessment draft', 'save_draft', done && b.assessment_status === 'none' && !lockedByOther),
+        act('Submit assessment', 'submit', done && !lockedByOther && (b.assessment_status === 'draft' || (!!dr.grading && b.assessment_status === 'none'))),
         act('Send to ' + adv + ' for confirmation', 'request_advisor_confirmation', done && b.assessment_status === 'submitted'),
         h('button', { class: 'btn' + ((done && b.assessment_status === 'approved' && !dr.seeded && !mailAlreadySent(dr)) ? ' next' : ' locked'), type: 'button', id: 'release-btn', text: 'Release result', disabled: !(done && b.assessment_status === 'approved') || !!dr.seeded || mailAlreadySent(dr), title: (done && b.assessment_status === 'approved') ? '' : 'Not available yet. See "Next step" above the buttons.', onclick: function () { confirmRelease(b, msg); } })));
       box.appendChild(flagsCard(b, dr, adv, msg));
@@ -1921,7 +1924,7 @@
   function endSession() {
     stopLive(); if (conflictsTimer) { clearTimeout(conflictsTimer); conflictsTimer = null; } state.conflictsUnread = 0; state.exceptionsPending = 0; alertPrev = { conflicts: null, exceptions: null, scores: null }; state.scoresWaiting = 0; (function () { var b = document.querySelector('.aira-alerts'); if (b) b.parentNode.removeChild(b); })(); state.warnDup = 0; state.warnAcc = 0; liveSession++; setToken(null); pendingActionState = Object.create(null); pendingActionVersions = Object.create(null); state.user = null; state.drawer = null; state.items = []; state.tabData = {}; state.wide = null; state.controls = null; state.notices = null; state.loaded = null; state.error = null;
     calEpoch++; calCache = []; resCache = {}; calPending = {};
-    ivCloseView(); ivKeepAlive(false); iv.items = null; iv.id = null; iv.detail = null; iv.forms = {}; iv.docs = null; iv.mode = 'today';
+    ivCloseView(); ivKeepAlive(false); iv.items = null; iv.id = null; iv.detail = null; iv.forms = {}; iv.docs = null; iv.mode = 'today'; iv.page = ''; iv.guideShown = false;
     live.revision = ''; live.fingerprint = ''; live.items = []; live.unread = 0; live.dirty = false; live.drawerPending = false;
     var dialog = document.getElementById('notifications-dialog'); if (dialog) { dialog.close(); dialog.remove(); }
   }
@@ -2138,7 +2141,7 @@
   // ---- D-68 Interviewer workspace (owner, 11 Dec 2026): today's and past interviews of both companies (no company shown), client details, documents beside a viewer, the five-criteria score, an internal note and feedback for the client.
   // After submit the score is locked for the interviewer; Aira edits it from her side (history by name). Typed values are kept in memory while the page stays open.
   var IV_CLOCK = ['gb-london', 'pt-lisbon', 'fr-paris', 'de-berlin', 'es-madrid', 'it-rome', 'pl-warsaw', 'gr-athens'];   // the European places the interviewer sees side by side, UAE first
-  var iv = { page: '', mode: 'today', items: null, loading: false, error: '', id: null, detail: null, detailErr: '', docs: null, docsErr: '', view: null, forms: {}, busy: false, msg: '', lastActive: Date.now(), ka: null, urls: [] };
+  var iv = { blocked: null, dirty: false, hb: null, poll: null, page: '', mode: 'today', items: null, loading: false, error: '', id: null, detail: null, detailErr: '', docs: null, docsErr: '', view: null, forms: {}, busy: false, msg: '', lastActive: Date.now(), ka: null, urls: [] };
   function fmt12(iso) { var t = localTime(iso); var hh = parseInt(t.slice(0, 2), 10); var ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12; if (hh === 0) hh = 12; return hh + ':' + t.slice(3) + ' ' + ap; }
   function initials(n) { var p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
   function ivResultWord(total, max) { var pct = max ? total * 100 / max : 0; return pct >= 75 ? 'Passed' : pct >= 50 ? 'On Hold' : 'Failed'; }
@@ -2149,7 +2152,38 @@
     api('GET', '/ui/api/interviewer/calendar?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)).then(function (c) { iv.items = c.items || []; iv.error = ''; })
       .catch(function () { iv.error = 'The interviews could not be loaded. Try again.'; if (!iv.items) iv.items = []; }).then(function () { iv.loading = false; ivRender(); });
   }
-  function ivRender() { var m = document.getElementById('main'); if (!m) return; m.textContent = ''; m.appendChild(iv.page === 'clock' && !iv.id ? ivClockPage() : iv.id ? ivWorkspace() : ivHome()); }
+  function ivRender() { var m = document.getElementById('main'); if (!m) return; m.textContent = ''; m.appendChild(iv.page === 'clock' && !iv.id ? ivClockPage() : iv.page === 'guide' && !iv.id ? ivGuidePage() : iv.id ? ivWorkspace() : ivHome());
+    document.querySelectorAll('nav.ivnav button').forEach(function (b) { b.setAttribute('aria-selected', String((b.getAttribute('data-page') || '') === (iv.id ? '' : iv.page))); }); }
+  // D-71: the interviewer's own guide (narrated video + the same steps in writing). Shown first on the very first visit, then always one tap away in the menu (left on a computer, bottom on a phone).
+  function ivGuideSeen() { try { return window.localStorage.getItem('pic_iv_guide_seen') === '1'; } catch (e) { return false; } }
+  function ivGuideMark() { try { window.localStorage.setItem('pic_iv_guide_seen', '1'); } catch (e) { /* kept for this visit */ } }
+  function ivGo(page) { if (iv.id) ivClose(); iv.page = page; ivRender(); }
+  function ivNav() {
+    return h('nav', { class: 'tabs ivnav', role: 'tablist', 'aria-label': 'Menu' }, [['', 'Interviews'], ['guide', 'Tutorial'], ['clock', 'World clock']].map(function (t) {
+      return h('button', { role: 'tab', type: 'button', 'data-page': t[0], 'aria-selected': String(iv.page === t[0]), text: t[1], onclick: function () { ivGo(t[0]); } });
+    }));
+  }
+  var IV_STEPS = [
+    ['Sign in the first time', 'Use the temporary password and leave the code empty. Install Google Authenticator, add the setup key, type the 6-digit code, and choose your own password.'],
+    ['Your day', 'The Interviews page lists today\'s interviews with the time in Dubai and in the client\'s country. Past interviews are one tap away.'],
+    ['Open an interview', 'You see the client name, position, country applied and salary, plus a large live clock for the client\'s country, so you can answer "what time is it there?" at once.'],
+    ['Documents', 'Press View beside a document. It opens on the right, view only, and cannot be downloaded.'],
+    ['Score', 'Score each of the five criteria from 0 to 20. The total and result word appear by themselves. Write the internal note (staff only). The feedback for the client is optional.'],
+    ['Submit', 'Press Submit score and note. The score is then locked. Aira reviews it and sends the result. If something is wrong, tell Aira.'],
+    ['If Aira is editing', 'You will see a message and the form locks. It unlocks by itself when she is done, so nobody scores twice.'],
+    ['World clock and password', 'Open World clock to compare time zones. Change password is in the top bar.']
+  ];
+  function ivGuidePage() {
+    var first = !ivGuideSeen(); var msg = h('p', { class: 'ivlocked', role: 'status', hidden: true });
+    var video = h('video', { class: 'player', controls: true, preload: 'metadata', src: 'videos/interviewer-guide.mp4', poster: 'videos/interviewer-guide.png', 'aria-label': 'Interviewer guide' });
+    video.addEventListener('ended', function () { ivGuideMark(); msg.hidden = false; msg.textContent = 'Well done. You can watch this again any time under Tutorial in the menu.'; });
+    return h('div', { class: 'ivguide' },
+      h('div', { class: 'card' }, h('h2', { text: first ? 'Welcome. Please watch this short guide first' : 'Tutorial' }),
+        h('p', { class: 'note', text: 'About 3 minutes, in English. It shows every step of your work in this portal.' }), video, msg,
+        h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', id: 'iv-start', text: first ? 'I watched it, start working' : 'Back to my interviews', onclick: function () { ivGuideMark(); iv.page = ''; ivRender(); } }),
+          first ? h('button', { class: 'btn secondary', type: 'button', text: 'Skip for now', onclick: function () { ivGuideMark(); iv.page = ''; ivRender(); } }) : null)),
+      h('div', { class: 'card' }, h('h3', { text: 'Step by step' }), h('ol', { class: 'pwsteps' }, IV_STEPS.map(function (x) { return h('li', null, h('strong', { text: x[0] + '. ' }), x[1]); }))));
+  }
   function ivClockPage() { return h('div', { class: 'ivw' }, h('button', { class: 'btn secondary', type: 'button', text: 'Back to my interviews', onclick: function () { iv.page = ''; ivRender(); } }), worldClockTab()); }
   function ivPlace(d) {   // the client's country (as the company reports it) -> a place in the world clock
     var cands = []; if (d && d.country_applied) cands.push(String(d.country_applied)); ((d && d.info) || []).forEach(function (x) { if (/country/i.test(x.label)) cands.push(String(x.value || '')); });
@@ -2164,7 +2198,17 @@
   }
   function ivClientTime(iso, d) { var pl = ivPlace(d); if (!pl) return ''; return wcTime(wcParts(pl.tz, new Date(iso)), false) + ' in ' + pl.country; }
   function ivTouch() { iv.lastActive = Date.now(); }
-  document.addEventListener('click', ivTouch); document.addEventListener('input', ivTouch); document.addEventListener('keydown', ivTouch);
+  // D-70: the lock on the interview he is scoring. It starts with his first input, is refreshed every 15 s, and ends on submit, back or leave. Aira sees it live and cannot score or edit meanwhile.
+  function ivLockPing() {
+    var id = iv.id; if (!id) return;
+    api('POST', '/ui/api/interviewer/interview/' + id + '/editing', {}).then(function (r) { if (iv.id !== id) return; var was = !!iv.blocked; iv.blocked = r.ok ? null : { reason: r.reason, staff: !!r.staff }; if (was !== !!iv.blocked) ivRender(); }).catch(function () {});
+  }
+  function ivDirty() { if (iv.dirty || !iv.id) return; iv.dirty = true; ivLockPing(); if (!iv.hb) iv.hb = setInterval(function () { if (!state.user || !iv.id) { clearInterval(iv.hb); iv.hb = null; return; } ivLockPing(); }, 15000); }
+  function ivWatch(on) {   // while the workspace is open: is the facilitator editing this score right now?
+    if (iv.poll) { clearInterval(iv.poll); iv.poll = null; } if (!on) return;
+    iv.poll = setInterval(function () { var id = iv.id; if (!state.user || !id) { clearInterval(iv.poll); iv.poll = null; return; } if (iv.dirty) return;
+      api('GET', '/ui/api/interviewer/interview/' + id + '/editing').then(function (r) { if (iv.id !== id) return; var now = r.lock && r.lock.staff && !r.lock.mine ? { reason: 'held', staff: true } : null; if (!!now !== !!iv.blocked) { iv.blocked = now; ivRender(); } }).catch(function () {}); }, 8000);
+  }
   function ivKeepAlive(on) {   // the account signs out after 10 idle minutes; while the person is working on a score the session is kept alive, nothing else is changed
     if (iv.ka) { clearInterval(iv.ka); iv.ka = null; }
     if (on) iv.ka = setInterval(function () { if (!state.user || !iv.id) { clearInterval(iv.ka); iv.ka = null; return; } if (Date.now() - iv.lastActive < 25 * 60000 && document.visibilityState === 'visible') api('GET', '/ui/api/me').catch(function () {}); }, 240000);
@@ -2197,12 +2241,13 @@
   }
   function ivForm(id) { if (!iv.forms[id]) iv.forms[id] = { grades: {}, touched: {}, note: '', fb: '' }; return iv.forms[id]; }
   function ivOpen(id) {
-    iv.id = id; iv.detail = null; iv.detailErr = ''; iv.docs = null; iv.docsErr = ''; ivCloseView(); iv.msg = ''; ivKeepAlive(true); ivRender();
+    iv.id = id; iv.detail = null; iv.detailErr = ''; iv.docs = null; iv.docsErr = ''; ivCloseView(); iv.msg = ''; iv.blocked = null; iv.dirty = false; ivKeepAlive(true); ivWatch(true); ivRender();
+    api('GET', '/ui/api/interviewer/interview/' + id + '/editing').then(function (r) { if (iv.id === id && r.lock && r.lock.staff && !r.lock.mine) { iv.blocked = { reason: 'held', staff: true }; ivRender(); } }).catch(function () {});
     api('GET', '/ui/api/interviewer/interview/' + id).then(function (b) { if (iv.id !== id) return; iv.detail = b; if (b.score) { var f = ivForm(id); f.grades = b.score.grades; f.note = b.score.note; f.fb = b.score.client_feedback || ''; } ivRender(); })
       .catch(function () { if (iv.id === id) { iv.detailErr = 'This interview could not be opened.'; ivRender(); } });
-    api('GET', '/ui/api/booking/' + id + '/documents').then(function (l) { if (iv.id !== id) return; iv.docs = l.items || []; ivRender(); }).catch(function () { if (iv.id === id) { iv.docsErr = 'The documents could not be loaded.'; ivRender(); } });
+    api('GET', '/ui/api/booking/' + id + '/documents').then(function (l) { if (iv.id !== id) return; iv.docs = l.items || []; ivRender(); }).catch(function (e) { if (iv.id === id) { iv.docsErr = e && (e.status === 403 || e.status === 404) ? 'The documents are not available for this interview right now. The company opens them from 2 hours before until 2 hours after the interview.' : 'The documents could not be loaded. Try again.'; ivRender(); } });
   }
-  function ivClose() { ivCloseView(); iv.id = null; iv.detail = null; ivKeepAlive(false); ivLoad(); ivRender(); }
+  function ivClose() { var id = iv.id; if (id && iv.dirty) api('POST', '/ui/api/interviewer/interview/' + id + '/editing', { release: true }).catch(function () {}); if (iv.hb) { clearInterval(iv.hb); iv.hb = null; } ivWatch(false); iv.dirty = false; iv.blocked = null; ivCloseView(); iv.id = null; iv.detail = null; ivKeepAlive(false); ivLoad(); ivRender(); }
   function ivCloseView() { iv.urls.forEach(function (u) { URL.revokeObjectURL(u); }); iv.urls = []; iv.view = null; }
   function ivShowDoc(d) {
     var id = iv.id; ivCloseView(); iv.view = { id: d.id, label: d.label, loading: true }; ivRender();
@@ -2242,31 +2287,32 @@
     return wrap;
   }
   function ivScoreCard(b) {
-    var crit = b.criteria || []; var f = ivForm(b.id); var locked = !!b.score; var max = crit.reduce(function (s, c) { return s + c.max; }, 0);
+    var crit = b.criteria || []; var f = ivForm(b.id); var locked = !!b.score; var blocked = !locked && !!iv.blocked; var max = crit.reduce(function (s, c) { return s + c.max; }, 0);
     var started = new Date(b.start).getTime() <= Date.now() + 3600000; var scorable = ['confirmed', 'completed'].indexOf(b.status) >= 0;
     var card = h('div', { class: 'card ivscore' }, h('h3', { text: 'Score each criterion' }));
+    if (blocked) card.appendChild(h('p', { class: 'ivblock', role: 'alert', text: iv.blocked.reason === 'already_scored' ? 'This interview already has a score. Nothing to enter.' : 'The facilitator is scoring or editing this interview right now. You can keep reading the documents. This page unlocks by itself when she is done.' }));
     if (!scorable) { card.appendChild(h('p', { class: 'note', text: 'This interview is ' + statusLabel(b.status).toLowerCase() + ', so there is nothing to score.' })); return card; }
     if (!started && !locked) { card.appendChild(h('p', { class: 'note', text: 'Scoring opens when the interview starts.' })); return card; }
     var totalEl = h('strong', { text: '0' }); var wordEl = h('span', { class: 'chip' }); var msg = h('p', { class: 'err', role: 'alert' });
     function recalc() { var t = 0, all = true; crit.forEach(function (c) { if (typeof f.grades[c.id] === 'number') t += f.grades[c.id]; if (!f.touched[c.id] && !locked) all = false; }); totalEl.textContent = String(t); var w = ivResultWord(t, max); wordEl.textContent = all ? 'Result: ' + w : 'Score all criteria'; wordEl.className = 'chip ' + (all ? ivChipKind(w) : ''); }
     crit.forEach(function (c) {
       var cur = typeof f.grades[c.id] === 'number' ? f.grades[c.id] : 0;
-      var num = h('input', { type: 'number', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label, disabled: locked });
-      var rng = h('input', { type: 'range', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label + ' slider', disabled: locked });
+      var num = h('input', { type: 'number', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label, disabled: locked || blocked });
+      var rng = h('input', { type: 'range', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label + ' slider', disabled: locked || blocked });
       function set(v) { v = Math.max(0, Math.min(c.max, Math.round(Number(v) || 0))); f.grades[c.id] = v; f.touched[c.id] = true; num.value = String(v); rng.value = String(v); msg.textContent = ''; recalc(); }
       rng.addEventListener('input', function () { set(rng.value); }); num.addEventListener('change', function () { set(num.value); });
       card.appendChild(h('div', { class: 'ivcrit' }, h('span', { text: c.label + ' (0 to ' + c.max + ')' }), rng, num));
     });
     card.appendChild(h('div', { class: 'ivtotal' }, h('span', null, 'Total ', totalEl, ' / ' + max), wordEl));
-    var note = h('textarea', { 'aria-label': 'Internal note', placeholder: 'At least 10 characters', disabled: locked }); note.value = f.note || ''; note.addEventListener('input', function () { f.note = note.value; msg.textContent = ''; });
-    var fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; });
+    var note = h('textarea', { 'aria-label': 'Internal note', placeholder: 'At least 10 characters', disabled: locked || blocked }); note.value = f.note || ''; note.addEventListener('input', function () { f.note = note.value; msg.textContent = ''; });
+    var fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked || blocked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; });
     card.appendChild(h('div', { class: 'ivnotes' },
       h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note' }), h('p', { class: 'note', text: 'Staff only. The client never sees this. Required.' }), note),
       h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Optional. Aira can fix the wording before the result is sent.' }), fb)));
     if (locked) card.appendChild(h('p', { class: 'ivlocked', text: 'Submitted and locked. Aira reviews it and sends the result. If something is wrong, tell Aira.' }));
     else {
-      var btn = h('button', { class: 'btn', type: 'button', id: 'iv-submit', text: 'Submit score and note', onclick: function () {
-        if (iv.busy) return;
+      var btn = h('button', { class: 'btn', type: 'button', id: 'iv-submit', text: 'Submit score and note', disabled: blocked, onclick: function () {
+        if (iv.busy || iv.blocked) return;
         for (var i = 0; i < crit.length; i++) if (!f.touched[crit[i].id]) { msg.textContent = 'Score ' + crit[i].label + ' first.'; return; }
         if ((f.note || '').trim().length < 10) { msg.textContent = 'Add an internal note of at least 10 characters.'; return; }
         iv.busy = true; btn.textContent = 'Submitting...';
@@ -2292,8 +2338,12 @@
     if (ids.length !== have.length || ids.some(function (i) { return typeof sc.grades[i] !== 'number'; })) { dr.ivMismatch = true; dr.ivApplied = true; return; }
     dr.grades = {}; ids.forEach(function (i) { dr.grades[i] = sc.grades[i]; }); dr.note = sc.note; dr.ivApplied = true; gradeMemo[dr.b.id] = { grades: dr.grades, note: dr.note };
   }
+  function lockBanner(dr) {   // D-70: someone else is scoring or editing this interview right now
+    var e = dr.edit; if (!e || e.mine) return null;
+    return h('div', { class: 'banner lockbanner', role: 'alert' }, h('strong', { text: e.role === 'interviewer' ? 'The interviewer is scoring this interview right now' : (e.by || 'Someone') + ' is editing this score right now' }), h('span', { text: ' (since ' + fmt12(e.since) + '). Do not score or edit it: the page updates by itself and unlocks when they finish.' }));
+  }
   function ivAiraCard(dr) {
-    var r = dr.ivScore; if (!r || !r.score) return null; var s = r.score; var crit = r.criteria || []; var sent = !!s.sent_to_company; var max = crit.reduce(function (a, c) { return a + c.max; }, 0);
+    var r = dr.ivScore; if (!r || !r.score) return null; var s = r.score; var crit = r.criteria || []; var sent = !!s.sent_to_company || !!(dr.edit && !dr.edit.mine); var max = crit.reduce(function (a, c) { return a + c.max; }, 0);
     var card = h('div', { class: 'card ivaira' }, h('div', { class: 'ivaira-head' }, h('h3', { text: "Interviewer's score" }), chip(sent ? 'Sent to the company' : (s.version > 1 ? 'Edited - waiting for you' : 'Waiting for you'), sent ? 'ok' : 'warn')),
       h('p', { class: 'note', text: 'Scored by ' + (s.by || 'the interviewer') + ' on ' + localDate(s.submitted_at) + ' ' + fmt12(s.submitted_at) + ' (Dubai). Locked for the interviewer. You can change everything here until you send it to the company; every change is recorded with your name.' }));
     var vals = {}; var inputs = {};
@@ -2319,9 +2369,20 @@
     hist.slice().reverse().forEach(function (x) { var diff = x.action === 'edited' ? ivDiffText(x.before, x.after, crit) : ''; hbox.appendChild(h('div', { class: 'ivhrow' }, h('span', { class: 'ivt', text: localDate(x.at) + ' ' + fmt12(x.at) }), h('span', null, h('strong', { text: x.who }), ' (' + x.role + ') ' + (LAB[x.action] || x.action) + (diff ? ': ' + diff : '') + (x.reason ? ' - reason: ' + x.reason : '')))); });
     card.appendChild(hbox); return card;
   }
+  function startEditPoll(dr) {   // live: who is scoring this interview; Aira's own lock while she types
+    if (dr.editTimer) return; var tick = 0;
+    dr.editTimer = setInterval(function () {
+      if (state.drawer !== dr || !state.user) { clearInterval(dr.editTimer); dr.editTimer = null; if (dr.iHold) { dr.iHold = false; api('POST', '/ui/api/booking/' + dr.b.id + '/editing', { release: true }).catch(function () {}); } return; }
+      tick++; var id = dr.b.id;
+      var p = dr.iHold && tick % 3 === 0 ? api('POST', '/ui/api/booking/' + id + '/editing', {}).then(function (r) { return r.ok ? api('GET', '/ui/api/booking/' + id + '/editing') : { lock: { by: r.by, role: r.role, since: r.since, mine: false } }; }) : api('GET', '/ui/api/booking/' + id + '/editing');
+      p.then(function (r) { if (state.drawer !== dr) return; var nl = r.lock || null; if (JSON.stringify(nl) !== JSON.stringify(dr.edit || null)) { dr.edit = nl; softRender(); } }).catch(function () {});
+      if (tick % 2 === 0 && !dr.iHold && !dr.ivMismatch) api('GET', '/ui/api/booking/' + id + '/interviewer-score').then(function (rr) { if (state.drawer !== dr || dr.iHold) return; var ae = document.activeElement; if (ae && ae.closest && ae.closest('.ivaira, .gradecard') && ae.tagName !== 'BODY') return; var before = JSON.stringify(dr.ivScore && [dr.ivScore.score && dr.ivScore.score.version, dr.ivScore.score && dr.ivScore.score.sent_to_company, (dr.ivScore.history || []).length]); var after = JSON.stringify([rr.score && rr.score.version, rr.score && rr.score.sent_to_company, (rr.history || []).length]); if (before !== after) { dr.ivScore = rr; dr.ivApplied = false; applyIvPrefill(dr); softRender(); } }).catch(function () {});   // the interviewer's score card appears (or updates) in an open interview by itself, unless she is typing
+    }, 5000);
+  }
   function scoresTab() {
     var rows = Array.isArray(state.tabData.scores) ? state.tabData.scores : [];
-    var card = h('div', { class: 'card' }, h('h2', { text: 'Interviewer scores' }), h('p', { class: 'note', text: 'Scores the interviewer has submitted that are not yet sent to the company. Open one to review, edit, and submit it through the usual form. Then release the result as always.' }));
+    var live = Array.isArray(state.tabData.editing) ? state.tabData.editing : [];
+    var card = h('div', { class: 'card' }, live.length ? h('div', { class: 'banner lockbanner', role: 'status' }, h('strong', { text: 'Being scored now: ' }), live.map(function (x) { return h('span', { class: 'lockitem' }, (x.client_name || 'An interview') + ' (' + x.company + ') by ' + (x.role === 'interviewer' ? 'the interviewer' : x.by) + ' since ' + fmt12(x.since) + '  '); })) : null, h('h2', { text: 'Interviewer scores' }), h('p', { class: 'note', text: 'Scores the interviewer has submitted that are not yet sent to the company. Open one to review, edit, and submit it through the usual form. Then release the result as always.' }));
     if (!rows.length) card.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
     rows.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' })), chip('Total ' + r.total, ''), r.edited ? chip('Edited', 'warn') : null, r.unseen ? chip('New', 'warn') : null, h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
     return card;
@@ -2361,6 +2422,18 @@
     if (setup) api('GET', '/ui/api/totp-setup').then(function (r) { keyBox.setAttribute('data-key', r.secret); keyBox.textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); }).catch(function () { keyBox.textContent = 'The key could not be loaded. Reload the page.'; });
     return h('div', { class: 'card pwcard' }, kids);
   }
+  function d68Listeners() {   // started once at the end of the file (kept out of the code the live-update tests evaluate)
+  document.addEventListener('click', ivTouch); document.addEventListener('input', ivTouch); document.addEventListener('keydown', ivTouch);
+  document.addEventListener('input', function (e) { if (iv.id && e.target && e.target.closest && e.target.closest('.ivscore')) ivDirty(); });
+  document.addEventListener('input', function (e) {   // Aira starts typing in the grading form or the interviewer-score panel: take the lock
+    var dr = state.drawer; if (!dr || !dr.b || !state.user || limited() || !e.target || !e.target.closest || !e.target.closest('.gradecard, .ivaira') || dr.iHold) return;
+    dr.iHold = true; api('POST', '/ui/api/booking/' + dr.b.id + '/editing', {}).then(function (r) { if (!r.ok) { dr.iHold = false; dr.edit = { by: r.by, role: r.role, since: r.since, mine: false }; softRender(); } else { dr.edit = { by: state.user.display_name, role: state.user.role, since: new Date().toISOString(), mine: true }; } }).catch(function () { dr.iHold = false; });
+  });
+  setInterval(function () {   // the Scores tab follows live who is scoring what
+    if (!state.user || limited() || state.tab !== 'scores' || state.drawer || document.visibilityState !== 'visible') return;
+    api('GET', '/ui/api/editing-now').then(function (x) { var n = x.items || []; if (JSON.stringify(n) !== JSON.stringify(state.tabData.editing || [])) { state.tabData.editing = n; if (state.tab === 'scores' && !state.drawer) renderMain(); } }).catch(function () {});
+  }, 6000);
+  }
   function mainShell() {
     var u = state.user; var frozen = state.controls && (state.controls.bookings_enabled === false || state.controls.releases_enabled === false);
     var tabs = limited() ? [] : TABS.filter(function (t) { if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
@@ -2372,13 +2445,13 @@
         limited() ? h('button', { class: 'btn secondary', type: 'button', id: 'pw-open', text: 'Change password', onclick: function () { state.changingPassword = true; render(); } }) : null,
         limited() ? null : h('button', { class: 'btn secondary' + (tourSeen() ? '' : ' hint'), type: 'button', id: 'tour-btn', text: 'Tour', title: 'A two-minute guided tour', onclick: function () { if (window.PICTour) window.PICTour.start(); } }),
         h('button', { class: 'btn secondary', type: 'button', id: 'logout', text: 'Sign out', onclick: function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } })),
-      limited() ? null : h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } }); })),
-      h('main', { id: 'main', class: limited() ? 'solo' : '' }),
+      limited() ? ivNav() : h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } }); })),
+      h('main', { id: 'main', class: limited() ? 'ivmain' : '' }),
       limited() ? null : h('button', { class: 'btn floating-updates' + (live.unread ? ' has-unread' : ''), type: 'button', id: 'notifications-btn', text: 'Updates' + (live.unread ? ' (' + live.unread + ')' : ''), 'aria-haspopup': 'dialog', 'aria-label': 'Interview updates' + (live.unread ? ', ' + live.unread + ' unread' : ''), onclick: notificationsDialog }));
   }
   function renderMain() {
     var m = document.getElementById('main'); if (!m) return;
-    if (limited()) { if (iv.items === null) { ivLoad(); } if (!(iv.id && document.getElementById('ivw'))) ivRender(); return; }   // D-68: the interviewer has his own screens; a background refresh never rebuilds the workspace he is typing in
+    if (limited()) { if (iv.items === null) { if (!ivGuideSeen() && !iv.guideShown) { iv.page = 'guide'; iv.guideShown = true; } ivLoad(); } if (!(iv.id && document.getElementById('ivw'))) ivRender(); return; }   // D-68: the interviewer has his own screens; a background refresh never rebuilds the workspace he is typing in
     if (state.tab === 'tutorials' && !state.forceRender) { var pv = m.querySelector('video'); if (pv && !pv.paused && !pv.ended) { updateNoticesUi(); return; } }
     m.textContent = '';
     var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
@@ -2413,7 +2486,7 @@
     if (t === 'duplicates') jobs.push(api('GET', '/ui/api/duplicates').then(function (x) { state.tabData.duplicates = x; state.warnDup = x && Number.isInteger(x.open) ? x.open : 0; }).catch(function () { state.tabData.duplicates = { items: [], open: 0 }; state.error = 'The duplicate people list could not be loaded.'; }));
     if (t === 'acceptance') jobs.push(api('GET', '/ui/api/acceptance?days=' + (state.accDays || 90)).then(function (x) { state.tabData.acceptance = x; }).catch(function () { state.tabData.acceptance = { counts: {}, by_company: {}, warnings: [] }; state.error = 'The results overview could not be loaded.'; }));
     if (t === 'exceptions') jobs.push(api('GET', '/ui/api/exceptions').then(function (x) { state.tabData.exceptions = x; state.exceptionsPending = x && Number.isInteger(x.pending) ? x.pending : 0; }).catch(function () { state.tabData.exceptions = { items: [], pending: 0 }; state.error = 'The client exceptions list could not be loaded.'; }));
-    if (t === 'scores') jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.scoresWaiting = state.tabData.scores.length; }).catch(function () { state.tabData.scores = []; }));
+    if (t === 'scores') { jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.scoresWaiting = state.tabData.scores.length; }).catch(function () { state.tabData.scores = []; })); jobs.push(api('GET', '/ui/api/editing-now').then(function (x) { state.tabData.editing = x.items || []; }).catch(function () { state.tabData.editing = []; })); }
     if (t === 'conflicts') jobs.push(api('GET', '/ui/api/presence-conflicts').then(function (x) { state.tabData.conflicts = x; state.conflictsUnread = 0; api('POST', '/ui/api/presence-conflicts/seen', {}).catch(function () {}); }).catch(function () { state.tabData.conflicts = []; state.error = 'The client conflicts list could not be loaded.'; }));
     if (t === 'links') jobs.push(api('GET', '/ui/api/links').then(function (l) { state.tabData.links = l; }));
     if (t === 'management') {
@@ -2479,6 +2552,7 @@
   }
   checkVersion(); setInterval(checkVersion, 60000);
   setInterval(updateResultWaitTimers, 60000);
+  d68Listeners();
   var backgroundBusy = false;
   setInterval(function () {
     if (state.user && state.drawer) { quietDrawer(); return; }

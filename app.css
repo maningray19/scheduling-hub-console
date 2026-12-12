@@ -654,3 +654,8 @@ main.solo { max-width: 1180px; margin: 0 auto; }
 
 .ivnow { background: color-mix(in srgb, var(--brand, #0d9488) 14%, transparent); border: 1px solid color-mix(in srgb, var(--brand, #0d9488) 45%, transparent); border-radius: 12px; padding: 8px 16px; text-align: center; min-width: 200px; }
 .ivnow small { display: block; color: var(--muted); font-size: 12px; } .ivnow .ivnow-time { display: block; font-size: 28px; font-weight: 800; letter-spacing: .02em; line-height: 1.15; } .ivnow .ivnow-date { font-size: 12px; color: var(--muted); } .ivnow.none b { font-size: 14px; color: var(--muted); }
+.lockbanner { background: color-mix(in srgb, var(--bad, #b91c1c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--bad, #b91c1c) 55%, transparent); color: var(--fg); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; }
+.ivblock { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn, #b45309) 16%, transparent); border: 1px solid color-mix(in srgb, var(--warn, #b45309) 50%, transparent); font-weight: 600; margin: 0 0 10px; }
+
+.ivguide .player { width: 100%; max-height: 62vh; border-radius: 12px; background: #000; margin: 6px 0 12px; }
+@media (max-width: 959px) { nav.ivnav { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 6; justify-content: space-around; background: var(--panel); border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); margin: 0; max-width: none; } nav.ivnav button { flex: 1; text-align: center; } main.ivmain { padding-bottom: 84px; } }

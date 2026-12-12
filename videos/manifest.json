@@ -1,226 +1,234 @@
 {
-  "chapters": [
+ "chapters": [
+  {
+   "id": "full",
+   "title": "Full tutorial (all chapters)",
+   "summary": "Everything in one video, about 11 minutes. Click a chapter marker to jump.",
+   "file": "full.mp4",
+   "poster": "full.png",
+   "minutes": 11,
+   "markers": [
     {
-      "id": "full",
-      "title": "Full tutorial (all chapters)",
-      "summary": "Everything in one video, about 11 minutes. Click a chapter marker to jump.",
-      "file": "full.mp4",
-      "poster": "full.png",
-      "minutes": 11,
-      "markers": [
-        {
-          "t": 0,
-          "title": "Sign in and find your way"
-        },
-        {
-          "t": 67,
-          "title": "The calendar"
-        },
-        {
-          "t": 134,
-          "title": "Opening an interview"
-        },
-        {
-          "t": 173,
-          "title": "Assessment, advisor and release"
-        },
-        {
-          "t": 234,
-          "title": "Queues: your to-do list"
-        },
-        {
-          "t": 259,
-          "title": "Leave, hours and breaks"
-        },
-        {
-          "t": 286,
-          "title": "Linked accounts"
-        },
-        {
-          "t": 310,
-          "title": "Owners: overview and emergency stop"
-        },
-        {
-          "t": 346,
-          "title": "A whole day, from booking to result"
-        },
-        {
-          "t": 398,
-          "title": "Results sent: counters, ranking and downloads"
-        },
-        {
-          "t": 481,
-          "title": "Grading and documents"
-        },
-        {
-          "t": 565,
-          "title": "New menus, more functions and notices"
-        }
-      ]
+     "t": 0,
+     "title": "Sign in and find your way"
     },
     {
-      "id": "start",
-      "title": "Sign in and find your way",
-      "summary": "Signing in with your company login, the left menu, the top bar and the tour.",
-      "file": "start.mp4",
-      "poster": "start.png",
-      "minutes": 1,
-      "points": [
-        "Sign in with your company account or your Command Center login name",
-        "Always add the six-digit code from your authenticator app",
-        "The menu is on the left; Tutorials is at the bottom",
-        "The Tour button explains the page, step by step"
-      ]
+     "t": 67,
+     "title": "The calendar"
     },
     {
-      "id": "calendar",
-      "title": "The calendar",
-      "summary": "Day, week and month, filters, status and assessment menus.",
-      "file": "calendar.mp4",
-      "poster": "calendar.png",
-      "minutes": 1,
-      "points": [
-        "RGOS is the amber square, RGAB the blue circle",
-        "The four tiles count what you see; click to filter",
-        "Use the status and assessment menus to narrow the list",
-        "Press D, W, M and T for speed"
-      ]
+     "t": 134,
+     "title": "Opening an interview"
     },
     {
-      "id": "interview",
-      "title": "Opening an interview",
-      "summary": "Details, status chips, history and the form preview.",
-      "file": "interview.mp4",
-      "poster": "interview.png",
-      "minutes": 1,
-      "points": [
-        "Click any interview to open it",
-        "Details come live from the company that owns it",
-        "History shows who did what, and when",
-        "Preview shows the form exactly as the client gets it"
-      ]
+     "t": 173,
+     "title": "Assessment, advisor and release"
     },
     {
-      "id": "assessment",
-      "title": "Assessment, advisor and release",
-      "summary": "From a finished interview to the result reaching the client, one company at a time.",
-      "file": "assessment.mp4",
-      "poster": "assessment.png",
-      "minutes": 1,
-      "points": [
-        "Mark completed, save the draft, then submit",
-        "A warning names the company before anything is sent to the advisor",
-        "Only the advisor of that company sees the request",
-        "Release is sent once, from that company's own address"
-      ]
+     "t": 234,
+     "title": "Queues: your to-do list"
     },
     {
-      "id": "queues",
-      "title": "Queues: your to-do list",
-      "summary": "What is waiting for you, in the right order.",
-      "file": "queues.mp4",
-      "poster": "queues.png",
-      "minutes": 1,
-      "points": [
-        "Upcoming interviews are at the top",
-        "Then assessments to write, results waiting for an advisor, and results ready to release",
-        "Filters and search work here too"
-      ]
+     "t": 259,
+     "title": "Leave, hours and breaks"
     },
     {
-      "id": "availability",
-      "title": "Leave, hours and breaks",
-      "summary": "Your working hours, daily break and leave, for both companies.",
-      "file": "availability.mp4",
-      "poster": "availability.png",
-      "minutes": 1,
-      "points": [
-        "Your hours and break apply to both companies",
-        "A time you cannot work is unavailable for everybody",
-        "You cannot change a time that already has an interview"
-      ]
+     "t": 286,
+     "title": "Linked accounts"
     },
     {
-      "id": "links",
-      "title": "Linked accounts",
-      "summary": "Which company accounts are connected to you.",
-      "file": "links.mp4",
-      "poster": "links.png",
-      "minutes": 1,
-      "points": [
-        "A link is made once, with a one-time code from the company",
-        "Only linked accounts can book for you",
-        "An owner can revoke a link at once"
-      ]
+     "t": 310,
+     "title": "Owners: overview and emergency stop"
     },
     {
-      "id": "owners",
-      "title": "Owners: overview and emergency stop",
-      "summary": "The overview, incidents, audit trail and the emergency stop.",
-      "file": "owners.mp4",
-      "poster": "owners.png",
-      "minutes": 1,
-      "points": [
-        "Management shows the overview, incidents and who did what",
-        "Any one owner can freeze new bookings and releases",
-        "Lifting the stop needs a request and the approver's approval"
-      ]
+     "t": 346,
+     "title": "A whole day, from booking to result"
     },
     {
-      "id": "day",
-      "title": "A whole day, from booking to result",
-      "summary": "How a booking in a company system appears here, and how both companies stay apart.",
-      "file": "day.mp4",
-      "poster": "day.png",
-      "minutes": 1,
-      "points": [
-        "Advisors book from the Booking tab, in their own company system",
-        "A time taken by one company is unavailable for the other",
-        "Aira and the owners see both companies; staff see only their own"
-      ]
+     "t": 398,
+     "title": "Results sent: counters, ranking and downloads"
     },
     {
-      "id": "results",
-      "title": "Results sent: counters, ranking and downloads",
-      "summary": "What happened after you released results: counters, a ranking for each company, the sent list and CSV downloads.",
-      "file": "results.mp4",
-      "poster": "results.png",
-      "minutes": 1,
-      "points": [
-        "Pick Both, RGOS or RGAB and a period: Daily, Weekly, Monthly, Last month, Last 30 days or Custom",
-        "Opened means an open was detected, not proof of reading",
-        "Ignored means no answer after 7 days, only for a company that reports client answers; Waiting for company report means the company has not reported yet",
-        "Each company has its own ranking card with medals for the top three; the Rank by menu changes what counts",
-        "Two CSV buttons download the sent items or the ranking, and every download is recorded in the audit history"
-      ]
+     "t": 481,
+     "title": "Grading and documents"
     },
     {
-      "id": "grading",
-      "title": "Grading and documents",
-      "summary": "Grade a completed interview with the company grading form, save a draft or submit it, and look at the client documents side by side.",
-      "file": "grading.mp4",
-      "poster": "grading.png",
-      "minutes": 1,
-      "points": [
-        "A completed interview shows the grading form: five criteria, 0 to 20 each, a running total and the pass mark (75)",
-        "Add a note; RGAB needs at least 10 characters before you can submit",
-        "Save draft any time, then Submit",
-        "View uploaded documents side by side: the passport and the CV open next to each other, with a Download button",
-        "Nothing is saved in the Command Center, and every opening is recorded"
-      ]
-    },
-    {
-      "id": "newmenus",
-      "title": "New menus, more functions and notices",
-      "summary": "A notice every facilitator must acknowledge, the Confirmations and Offers menus, and more functions inside an interview.",
-      "file": "newmenus.mp4",
-      "poster": "newmenus.png",
-      "minutes": 2,
-      "points": [
-        "Owners post a notice in Management, Notices; with the Gated box ticked the facilitator must press \"Got it\" before using anything else",
-        "Confirmations and Offers show one section for each company, never mixed; \"has not switched this on yet\" is normal until a company turns the function on",
-        "In an interview, More functions: reschedule with free times and an optional reason, schedule, cancel or resend the result e-mail, reassign the advisor"
-      ]
+     "t": 565,
+     "title": "New menus, more functions and notices"
     }
-  ]
+   ]
+  },
+  {
+   "id": "start",
+   "title": "Sign in and find your way",
+   "summary": "Signing in with your company login, the left menu, the top bar and the tour.",
+   "file": "start.mp4",
+   "poster": "start.png",
+   "minutes": 1,
+   "points": [
+    "Sign in with your company account or your Command Center login name",
+    "Always add the six-digit code from your authenticator app",
+    "The menu is on the left; Tutorials is at the bottom",
+    "The Tour button explains the page, step by step"
+   ]
+  },
+  {
+   "id": "calendar",
+   "title": "The calendar",
+   "summary": "Day, week and month, filters, status and assessment menus.",
+   "file": "calendar.mp4",
+   "poster": "calendar.png",
+   "minutes": 1,
+   "points": [
+    "RGOS is the amber square, RGAB the blue circle",
+    "The four tiles count what you see; click to filter",
+    "Use the status and assessment menus to narrow the list",
+    "Press D, W, M and T for speed"
+   ]
+  },
+  {
+   "id": "interview",
+   "title": "Opening an interview",
+   "summary": "Details, status chips, history and the form preview.",
+   "file": "interview.mp4",
+   "poster": "interview.png",
+   "minutes": 1,
+   "points": [
+    "Click any interview to open it",
+    "Details come live from the company that owns it",
+    "History shows who did what, and when",
+    "Preview shows the form exactly as the client gets it"
+   ]
+  },
+  {
+   "id": "assessment",
+   "title": "Assessment, advisor and release",
+   "summary": "From a finished interview to the result reaching the client, one company at a time.",
+   "file": "assessment.mp4",
+   "poster": "assessment.png",
+   "minutes": 1,
+   "points": [
+    "Mark completed, save the draft, then submit",
+    "A warning names the company before anything is sent to the advisor",
+    "Only the advisor of that company sees the request",
+    "Release is sent once, from that company's own address"
+   ]
+  },
+  {
+   "id": "queues",
+   "title": "Queues: your to-do list",
+   "summary": "What is waiting for you, in the right order.",
+   "file": "queues.mp4",
+   "poster": "queues.png",
+   "minutes": 1,
+   "points": [
+    "Upcoming interviews are at the top",
+    "Then assessments to write, results waiting for an advisor, and results ready to release",
+    "Filters and search work here too"
+   ]
+  },
+  {
+   "id": "availability",
+   "title": "Leave, hours and breaks",
+   "summary": "Your working hours, daily break and leave, for both companies.",
+   "file": "availability.mp4",
+   "poster": "availability.png",
+   "minutes": 1,
+   "points": [
+    "Your hours and break apply to both companies",
+    "A time you cannot work is unavailable for everybody",
+    "You cannot change a time that already has an interview"
+   ]
+  },
+  {
+   "id": "links",
+   "title": "Linked accounts",
+   "summary": "Which company accounts are connected to you.",
+   "file": "links.mp4",
+   "poster": "links.png",
+   "minutes": 1,
+   "points": [
+    "A link is made once, with a one-time code from the company",
+    "Only linked accounts can book for you",
+    "An owner can revoke a link at once"
+   ]
+  },
+  {
+   "id": "owners",
+   "title": "Owners: overview and emergency stop",
+   "summary": "The overview, incidents, audit trail and the emergency stop.",
+   "file": "owners.mp4",
+   "poster": "owners.png",
+   "minutes": 1,
+   "points": [
+    "Management shows the overview, incidents and who did what",
+    "Any one owner can freeze new bookings and releases",
+    "Lifting the stop needs a request and the approver's approval"
+   ]
+  },
+  {
+   "id": "day",
+   "title": "A whole day, from booking to result",
+   "summary": "How a booking in a company system appears here, and how both companies stay apart.",
+   "file": "day.mp4",
+   "poster": "day.png",
+   "minutes": 1,
+   "points": [
+    "Advisors book from the Booking tab, in their own company system",
+    "A time taken by one company is unavailable for the other",
+    "Aira and the owners see both companies; staff see only their own"
+   ]
+  },
+  {
+   "id": "results",
+   "title": "Results sent: counters, ranking and downloads",
+   "summary": "What happened after you released results: counters, a ranking for each company, the sent list and CSV downloads.",
+   "file": "results.mp4",
+   "poster": "results.png",
+   "minutes": 1,
+   "points": [
+    "Pick Both, RGOS or RGAB and a period: Daily, Weekly, Monthly, Last month, Last 30 days or Custom",
+    "Opened means an open was detected, not proof of reading",
+    "Ignored means no answer after 7 days, only for a company that reports client answers; Waiting for company report means the company has not reported yet",
+    "Each company has its own ranking card with medals for the top three; the Rank by menu changes what counts",
+    "Two CSV buttons download the sent items or the ranking, and every download is recorded in the audit history"
+   ]
+  },
+  {
+   "id": "grading",
+   "title": "Grading and documents",
+   "summary": "Grade a completed interview with the company grading form, save a draft or submit it, and look at the client documents side by side.",
+   "file": "grading.mp4",
+   "poster": "grading.png",
+   "minutes": 1,
+   "points": [
+    "A completed interview shows the grading form: five criteria, 0 to 20 each, a running total and the pass mark (75)",
+    "Add a note; RGAB needs at least 10 characters before you can submit",
+    "Save draft any time, then Submit",
+    "View uploaded documents side by side: the passport and the CV open next to each other, with a Download button",
+    "Nothing is saved in the Command Center, and every opening is recorded"
+   ]
+  },
+  {
+   "id": "newmenus",
+   "title": "New menus, more functions and notices",
+   "summary": "A notice every facilitator must acknowledge, the Confirmations and Offers menus, and more functions inside an interview.",
+   "file": "newmenus.mp4",
+   "poster": "newmenus.png",
+   "minutes": 2,
+   "points": [
+    "Owners post a notice in Management, Notices; with the Gated box ticked the facilitator must press \"Got it\" before using anything else",
+    "Confirmations and Offers show one section for each company, never mixed; \"has not switched this on yet\" is normal until a company turns the function on",
+    "In an interview, More functions: reschedule with free times and an optional reason, schedule, cancel or resend the result e-mail, reassign the advisor"
+   ]
+  },
+  {
+   "id": "interviewer-portal",
+   "title": "New: the interviewer portal (for Aira)",
+   "summary": "How the new interview@ login works, what the interviewer sees, the live 'being scored' lock, the score card, editing with history, and how it fits your usual steps. About 2.5 minutes, English.",
+   "file": "aira-interviewer-portal.mp4",
+   "poster": "aira-interviewer-portal.png",
+   "minutes": 3
+  }
+ ]
 }
