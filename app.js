@@ -538,7 +538,7 @@
     var list = (r.by_advisor || []).filter(function (a) { return !state.company || a.company === state.company; });
     var rows = [['Company', 'Advisor / counselor', 'Sent', 'Delivered', 'Opened', 'Accepted', 'Rejected', 'Ignored', 'Answered', 'Acceptance rate %', 'Rejection rate %', 'Average answer time (hours)']].concat(list.map(function (a) {
       var dec = a.accepted + a.rejected;
-      return [a.company, a.advisor_name || (a.advisor_ref ? 'Staff ' + String(a.advisor_ref).slice(0, 8) : 'No counselor on record'), a.released, a.delivered, a.opened, a.accepted, a.rejected, a.ignored, dec,
+      return [a.company, a.advisor_name || (a.advisor_ref ? 'Name not yet received' : 'No counselor on record'), a.released, a.delivered, a.opened, a.accepted, a.rejected, a.ignored, dec,
         dec ? Math.round(1000 * a.accepted / dec) / 10 : '', dec ? Math.round(1000 * a.rejected / dec) / 10 : '', a.avg_answer_hours === null || a.avg_answer_hours === undefined ? '' : a.avg_answer_hours];
     }));
     return downloadCsv('ranking_' + rg[0] + '_to_' + addDays(rg[1], -1) + (state.company ? '_' + state.company : '') + '.csv', rows, 'ranking');
@@ -565,7 +565,7 @@
     var mixed = i.sent_outside ? 'Sent natively, not recorded as a release here' : '';
     if (mixed) notes.push(mixed);
     var who = i.client_name || (i.details_unavailable ? 'Details unavailable' : (i.history ? 'Client ' + String(i.client_ref || '').slice(0, 10) + ' (earlier record)' : '-'));
-    return h('tr', null, h('td', { text: localDate(i.start) + ' ' + localTime(i.start) }), h('td', null, h('span', { class: 'co ' + i.company, text: i.company })), h('td', { text: who }), h('td', { text: i.advisor_name || (i.advisor_ref ? 'Staff ' + String(i.advisor_ref).slice(0, 8) : '-') }),
+    return h('tr', null, h('td', { text: localDate(i.start) + ' ' + localTime(i.start) }), h('td', null, h('span', { class: 'co ' + i.company, text: i.company })), h('td', { text: who }), h('td', { text: i.advisor_name || (i.advisor_ref ? 'Name not yet received' : '-') }),
       h('td', { text: statusLabel(i.status || 'completed') }), h('td', { text: ASSESS[i.assessment_status] || (i.state ? 'Released' : '-') }), h('td', { text: out.join(' - ') || '-' }), h('td', { class: notes.length ? 'warn' : '', text: notes.join('. ') }));
   }
   function resAgo(iso) { if (!iso) return 'no report yet'; var m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
@@ -657,7 +657,7 @@
         var nums = [a.released, a.delivered, a.opened, a.accepted, a.rejected, a.released - decided - a.bounced - a.waiting_for_company - a.ignored, a.ignored];
         return h('tr', { class: x.rank && x.rank <= 3 ? 'top' + x.rank : '' },
           h('td', { class: 'rank', text: x.rank ? x.rank + medal : '-', title: x.rank ? '' : 'Not ranked: fewer than ' + MIN + ' results for this ranking' }),
-          h('td', null, a.advisor_name || (a.advisor_ref ? 'Staff ' + String(a.advisor_ref).slice(0, 8) : 'No counselor on record'), a.no_results_yet && !a.released ? h('span', { class: 'chip', text: 'No result sent yet' + (a.interviews ? ' - ' + a.interviews + ' interview' + (a.interviews === 1 ? '' : 's') : ''), title: 'Listed so every ' + (co === 'RGAB' ? 'counselor' : 'advisor') + ' is visible, also new staff' }) : null),
+          h('td', null, a.advisor_name || (a.advisor_ref ? 'Name not yet received' : 'No counselor on record'), a.no_results_yet && !a.released ? h('span', { class: 'chip', text: 'No result sent yet' + (a.interviews ? ' - ' + a.interviews + ' interview' + (a.interviews === 1 ? '' : 's') : ''), title: 'Listed so every ' + (co === 'RGAB' ? 'counselor' : 'advisor') + ' is visible, also new staff' }) : null),
           h('td', { text: a.interviews_done === undefined ? '-' : String(a.interviews_done), title: 'Interviews held in this period' }), h('td', { text: a.waiting === undefined || a.waiting === null ? '-' : String(a.waiting), title: a.waiting === undefined || a.waiting === null ? 'Not known: ' + co + ' sends its own result e-mails and does not tell the Command Center before sending' : 'Approved, result e-mail not released yet' }),
           nums.map(function (n) { return h('td', { text: String(n) }); }),
           h('td', { text: rate(a.delivered, a.released) }), h('td', { text: rate(a.accepted, decided) + (decided ? ' (of ' + decided + ')' : '') }), h('td', { text: rate(a.rejected, decided) }),
@@ -1367,7 +1367,7 @@
         h('div', { class: 'acctiles' }, tile('good', 'Accepted', ac), tile('bad', 'Rejected', rj), tile('wait', 'No answer', na)),
         h('p', { class: 'note', text: 'Of those who answered, ' + pct(ac, ac + rj) + ' accepted.' }));
     }
-    function who(w) { return w.advisor_label || (w.advisor_ref ? 'Name not on record' : 'No advisor or counselor on record'); }
+    function who(w) { return w.advisor_label || (w.advisor_ref ? 'Name not yet received' : 'No advisor or counselor on record'); }
     function followCell(w) {
       var note = h('input', { type: 'text', maxlength: '300', placeholder: 'What was done (optional)', 'aria-label': 'Note' });
       return h('div', { class: 'warnact' }, note, h('button', { class: 'btn', type: 'button', text: 'Followed up', onclick: function () { api('POST', '/ui/api/acceptance/followup', { key: w.key, note: note.value || undefined }).then(function () { return refreshTab(); }).then(loadWarnings).then(function () { if (typeof render === 'function') render(); }).catch(function () { msg.textContent = 'It could not be saved. Please try again.'; }); } }));
@@ -1447,9 +1447,23 @@
     var hero = h('div', { class: 'card hero' }, h('h2', { text: 'Interviews attended and scored' }), h('p', { class: 'heroperiod', text: (f.preset === 'month' ? 'This month, ' : '') + m.from + ' to ' + m.to }),
       h('div', { class: 'herogrid' }, f.company ? null : heroTile('total', 'Both companies', all), companies.map(function (k) { return heroTile(k, k, by[k]); })),
       missing || all.unrecorded ? h('p', { class: 'note', text: 'Not counted: ' + missing + ' attended with no score yet, and ' + (all.unrecorded || 0) + ' past interviews with nothing recorded.' }) : h('p', { class: 'note', text: 'Every attended interview has its score.' }));
+    // per advisor or counselor (the one who booked): how many booked, attended, cancelled, and how many turned into an attended interview
+    function advCard(r) {
+      var booked = r.total || 0, ended = Math.max(0, booked - (r.upcoming || 0) - (r.moved || 0)), att = r.attended || 0, can = r.cancelled || 0, ns = r.no_show || 0;
+      var conv = ended ? Math.round(100 * att / ended) : null;
+      function part(cls, n) { var el = h('span', { class: 'accpart ' + cls }); el.style.width = (ended ? 100 * n / ended : 0) + '%'; return el; }
+      function cell(label, n, cls) { return h('div', { class: 'advcell ' + (cls || '') }, h('strong', { text: String(n) }), h('span', { text: label })); }
+      return h('article', { class: 'advcard ' + (conv === null ? '' : conv >= 70 ? 'high' : conv >= 50 ? 'mid' : 'low') },
+        h('div', { class: 'advhead' }, companyBadge(r.company), h('strong', { class: 'advname', text: r.advisor }), h('div', { class: 'advconv' }, h('strong', { text: conv === null ? '-' : conv + '%' }), h('span', { text: 'conversion' }))),
+        h('div', { class: 'accbar', 'aria-hidden': 'true' }, part('good', att), part('bad', can), part('wait', ns)),
+        h('div', { class: 'advcells' }, cell('Booked', booked), cell('Attended', att, 'good'), cell('Cancelled', can, 'bad'), cell('No show', ns, 'wait'), cell('Upcoming', r.upcoming || 0)),
+        h('button', { class: 'btn secondary', type: 'button', text: 'See the clients', onclick: function () { openClients(r.company, r.advisor); setTimeout(function () { var p = document.querySelector('main .card table'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 900); } }));
+    }
+    var advisorRows = (data.by_advisor || []).slice().sort(function (a, b) { return (b.attended || 0) - (a.attended || 0) || (b.total || 0) - (a.total || 0); });
+    var scorecard = advisorRows.length ? h('div', { class: 'card' }, h('h2', { text: 'Advisor and counselor scorecard' }), h('p', { class: 'note', text: 'Counted for the person who booked. Conversion = attended out of the bookings that are already finished (upcoming ones are not counted against anyone).' }), h('div', { class: 'advgrid' }, advisorRows.map(advCard))) : null;
     var blocks = [hero, h('div', { class: 'card' }, h('h2', { text: 'Interview report' }),
       h('p', { class: 'note', text: 'One line per interview, counted by how it ended: a client who rescheduled and then attended counts as attended, not as rescheduled. From ' + (m.core_from || '') + ' the numbers are Core\'s own bookings; before that day they come from the history the companies sent, with their own status names and no reschedule counts. The first block is both companies together, then each company: per ' + f.group + ', per advisor or counselor and per position.' }), msg), filters,
-      clientsPanel(f), section(f.company ? f.company + ' only, all in one' : 'Both companies together', null, data.total || {}, sumSeries(data.series || []), null, null, null)];
+      clientsPanel(f), scorecard, section(f.company ? f.company + ' only, all in one' : 'Both companies together', null, data.total || {}, sumSeries(data.series || []), null, null, null)];
     companies.forEach(function (k) {
       blocks.push(section('interviews', companyBadge(k), by[k], (data.series || []).filter(function (r) { return r.company === k; }), (data.by_advisor || []).filter(function (r) { return r.company === k; }), (data.by_position || []).filter(function (r) { return r.company === k; }), (data.by_country || []).filter(function (r) { return r.company === k; })));
     });
