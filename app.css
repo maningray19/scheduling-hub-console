@@ -665,3 +665,7 @@ main.solo { max-width: 1180px; margin: 0 auto; }
 .ivhelp .pwsteps { margin: 8px 0 12px; }
 .ivdraftmsg { align-self: center; margin-left: 8px; }
 .ivsubmit { flex-wrap: wrap; gap: 8px; }
+
+/* Fields follow the light or dark theme. Without this a phone in dark mode drew light text on a white box. */
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) { background-color: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+:root { color-scheme: light dark; }
