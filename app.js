@@ -2475,8 +2475,8 @@
     note = h('textarea', { 'aria-label': 'Internal note', placeholder: 'At least 10 characters', disabled: locked || blocked }); note.value = f.note || ''; note.addEventListener('input', function () { f.note = note.value; msg.textContent = ''; queueDraft(); gate(); });
     fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked || blocked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; queueDraft(); });
     sec2.appendChild(h('div', { class: 'ivnotes' },
-      h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note' }), h('p', { class: 'note', text: 'For staff only: what you really observed. The client never sees this. Required.' }), note, bigButton(note, 'Internal note (staff only)')),
-      h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Words for the client: polite, what was good and what to improve. Do not copy the internal note. Optional.' }), fb, bigButton(fb, 'Feedback for the client'))));
+      h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note' }), h('p', { class: 'note', text: 'For staff only: what you really observed. The client never sees this. Required.' }), note, bigButton(note, 'Internal note (staff only)'), aiHelp(note, 'internal')),
+      h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Words for the client: polite, what was good and what to improve. Do not copy the internal note. Optional.' }), fb, bigButton(fb, 'Feedback for the client'), aiHelp(fb, 'client', note))));
     sec2.appendChild(copyWatch(note, fb));
     if (locked) sec3.appendChild(h('p', { class: 'ivlocked', text: 'Submitted and locked. The facilitator reviews it and sends the result. If something is wrong, tell the facilitator.' }));
     else {
@@ -2515,6 +2515,27 @@
   }
   var COPY_WARNING = 'The client feedback is a copy of the internal note. Write it for the client in your own words, or leave it empty.';
   function sameText(a, b) { var n = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, ''); }; return !!n(a) && n(a) === n(b); }
+  // Improve with AI: a suggestion the person accepts or ignores; shown only when the helper is set up on the server
+  var aiState = null;
+  function aiAvailable() { if (!aiState) aiState = api('GET', '/ui/api/ai/status').then(function (x) { return !!(x && x.on); }).catch(function () { aiState = null; return false; }); return aiState; }
+  function aiHelp(area, kind, fallback) {
+    var wrap = h('div', { class: 'aihelp' }); if (area.disabled) return wrap;
+    var out = h('div', { class: 'aiout', 'aria-live': 'polite' });
+    var btn = h('button', { class: 'btn secondary aibtn', type: 'button', text: '\u2728 Improve with AI', onclick: function () {
+      var text = (area.value || '').trim(); if (text.length < 10 && fallback) text = (fallback.value || '').trim();
+      out.textContent = ''; if (text.length < 10) { out.appendChild(h('p', { class: 'err', text: 'Write a few words first, then press the button.' })); return; }
+      btn.disabled = true; btn.textContent = 'Writing a suggestion...';
+      var done = function () { btn.disabled = false; btn.textContent = '\u2728 Improve with AI'; };
+      api('POST', '/ui/api/ai/improve', { text: text, kind: kind }).then(function (r) {
+        done(); if (!r || !r.text) { out.appendChild(h('p', { class: 'err', text: 'The AI helper is busy. Try again in a minute. Your text is unchanged.' })); return; }
+        out.appendChild(h('div', { class: 'aisuggest' }, h('strong', { text: 'Suggestion (check it before using)' }), h('p', { text: r.text }), h('div', { class: 'ivsubmit' },
+          h('button', { class: 'btn', type: 'button', text: 'Use this', onclick: function () { area.value = r.text; area.dispatchEvent(new Event('input', { bubbles: true })); out.textContent = ''; } }),
+          h('button', { class: 'btn secondary', type: 'button', text: 'Keep mine', onclick: function () { out.textContent = ''; } }))));
+      }).catch(function (e) { done(); out.appendChild(h('p', { class: 'err', text: (e && e.message) || 'The AI helper did not answer.' })); });
+    } });
+    btn.hidden = true; aiAvailable().then(function (on) { btn.hidden = !on; });
+    wrap.appendChild(btn); wrap.appendChild(out); return wrap;
+  }
   // a full-screen page for reading or writing one comment
   function bigButton(area, title) {
     return h('button', { class: 'btn secondary bigbtn', type: 'button', text: area.disabled ? 'Read on big screen' : 'Write on big screen', onclick: function () {
@@ -2546,7 +2567,7 @@
     function tot() { var t = 0; crit.forEach(function (c) { t += vals[c.id] || 0; }); totEl.textContent = String(t); var w = ivResultWord(t, max); wordEl.textContent = 'Result: ' + w; wordEl.className = 'chip ' + ivChipKind(w); }
     card.appendChild(h('div', { class: 'ivtotal' }, h('span', null, 'Total ', totEl, ' / ' + max), wordEl)); tot();
     var others = !!(dr.edit && !dr.edit.mine); var note = h('textarea', { 'aria-label': 'Internal note', disabled: others }); note.value = s.note || ''; var fb = h('textarea', { 'aria-label': 'Feedback for the client', disabled: others }); fb.value = s.client_feedback || '';
-    card.appendChild(h('div', { class: 'ivnotes' }, h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note (staff only)' }), note, bigButton(note, 'Internal note (staff only)')), h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Kept here for you. It reaches the client only if the company\'s result e-mail supports it.' }), fb, bigButton(fb, 'Feedback for the client'))));
+    card.appendChild(h('div', { class: 'ivnotes' }, h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note (staff only)' }), note, bigButton(note, 'Internal note (staff only)'), aiHelp(note, 'internal')), h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Kept here for you. It reaches the client only if the company\'s result e-mail supports it.' }), fb, bigButton(fb, 'Feedback for the client'), aiHelp(fb, 'client', note))));
     card.appendChild(copyWatch(note, fb));
     var hb = holdBox(dr.b, dr, ivResultWord(s.total, max)); if (hb) card.appendChild(hb);
     if (sent && !others) {
