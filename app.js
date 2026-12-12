@@ -20,8 +20,10 @@
     (function add(list) { list.forEach(function (c) { if (c == null || c === false) return; if (Array.isArray(c)) { add(c); return; } e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); })(kids);
     return e;
   }
-  function getToken() { try { return window.sessionStorage.getItem('pic_token'); } catch (e) { return window.__pic_token || null; } }
-  function setToken(t) { window.__pic_token = t; try { if (t) window.sessionStorage.setItem('pic_token', t); else window.sessionStorage.removeItem('pic_token'); } catch (e) { /* kept in memory only */ } }
+  // D-75: the interviewer and the facilitator stay signed in through the working day. Their sign-in is also kept on this device (until 8 PM Dubai at the latest), so closing the tab, switching apps or a phone restarting the browser does not sign them out. Sign out clears it.
+  function getToken() { var t = null; try { t = window.sessionStorage.getItem('pic_token'); } catch (e) { t = window.__pic_token || null; } if (t) return t; try { var w = JSON.parse(window.localStorage.getItem('pic_token_wd') || 'null'); if (w && w.t && w.exp > Date.now()) return w.t; if (w) window.localStorage.removeItem('pic_token_wd'); } catch (e) { /* none */ } return null; }
+  function setToken(t, role) { window.__pic_token = t; try { if (t) window.sessionStorage.setItem('pic_token', t); else window.sessionStorage.removeItem('pic_token'); } catch (e) { /* kept in memory only */ }
+    try { if (t && (role === 'interviewer' || role === 'facilitator')) { var dub = new Date(Date.now() + 4 * 3600000); var end = Date.UTC(dub.getUTCFullYear(), dub.getUTCMonth(), dub.getUTCDate(), 20, 0) - 4 * 3600000; if (end - Date.now() < 7200000) end += 86400000; window.localStorage.setItem('pic_token_wd', JSON.stringify({ t: t, exp: Math.min(end, Date.now() + 16 * 3600000) })); } else if (!t || role) window.localStorage.removeItem('pic_token_wd'); } catch (e) { /* not kept on this device */ } }
   function toast(msg, kind) {
     var box = document.querySelector('.toasts'); if (!box) { box = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.appendChild(box); }
     var t = h('div', { class: 'toast' + (kind ? ' ' + kind : ''), text: msg }); box.appendChild(t);
@@ -29,7 +31,7 @@
   }
   function toastFor(method, path) {
     if (method === 'GET' || /\/ui\/api\/(login|logout)$/.test(path) || /\/notifications\/[0-9]+\/read$/.test(path) || /\/operational-issues\/[a-f0-9-]{36}\/read$/.test(path)) return null;
-    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/score$/.test(path) || /\/interviewer-score\/edit$/.test(path)) return null;   // these show their own message
+    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/(score|draft)$/.test(path) || /\/interviewer-score\/edit$/.test(path)) return null;   // these show their own message
     if (/\/release/.test(path)) return 'Result released';
     if (/\/action$/.test(path)) return 'Interview updated';
     if (/controls\/freeze/.test(path)) return 'Emergency freeze is ON';
@@ -107,7 +109,7 @@
     return fetch(base + path, opts).then(function (r) {
       return r.json().catch(function (e) { if (expired) throw e; return null; }).then(function (j) {
         if (r.ok && !(typeof isPendingActionResponse === 'function' && isPendingActionResponse(j)) && (!j || j.ok !== false) && toastFor(method, path)) toast(toastFor(method, path));
-        if (j && j.token && (path === '/ui/api/login' || path === '/ui/api/login-sso' || path === '/ui/api/launch') && base) setToken(j.token);
+        if (j && j.token && (path === '/ui/api/login' || path === '/ui/api/login-sso' || path === '/ui/api/launch') && base) setToken(j.token, j.user && j.user.role);
         if (path === '/ui/api/logout' && base) setToken(null);
         if (r.status === 401 && path !== '/ui/api/login' && state.user === requestUser && (typeof liveSession !== 'number' || liveSession === requestSession)) { if (typeof endSession === 'function') endSession(); else state.user = null; render(); }
         if (!r.ok) { var e = new Error((j && j.error && j.error.message) || 'Request failed'); e.code = j && j.error && j.error.code; e.status = r.status; throw e; }
@@ -1963,6 +1965,7 @@
     if (live.controller) live.controller.abort(); live.controller = null;
   }
   function endSession() {
+    if (typeof setToken === 'function' && typeof getToken === 'function' && getToken()) setToken(null);
     stopLive(); if (conflictsTimer) { clearTimeout(conflictsTimer); conflictsTimer = null; } state.conflictsUnread = 0; state.exceptionsPending = 0; alertPrev = { conflicts: null, exceptions: null, scores: null }; state.scoresWaiting = 0; (function () { var b = document.querySelector('.aira-alerts'); if (b) b.parentNode.removeChild(b); })(); state.warnDup = 0; state.warnAcc = 0; liveSession++; setToken(null); pendingActionState = Object.create(null); pendingActionVersions = Object.create(null); state.user = null; state.drawer = null; state.items = []; state.tabData = {}; state.wide = null; state.controls = null; state.notices = null; state.loaded = null; state.error = null;
     calEpoch++; calCache = []; resCache = {}; calPending = {};
     ivCloseView(); ivKeepAlive(false); iv.items = null; iv.id = null; iv.detail = null; iv.forms = {}; iv.docs = null; iv.mode = 'today'; iv.page = ''; iv.guideShown = false;
@@ -2284,13 +2287,13 @@
   }
   function ivForm(id) { if (!iv.forms[id]) iv.forms[id] = { grades: {}, touched: {}, note: '', fb: '' }; return iv.forms[id]; }
   function ivOpen(id) {
-    iv.id = id; iv.detail = null; iv.detailErr = ''; iv.docs = null; iv.docsErr = ''; ivCloseView(); iv.msg = ''; iv.blocked = null; iv.dirty = false; ivKeepAlive(true); ivWatch(true); ivRender();
+    iv.id = id; iv.draftSavedAt = null; iv.detail = null; iv.detailErr = ''; iv.docs = null; iv.docsErr = ''; ivCloseView(); iv.msg = ''; iv.blocked = null; iv.dirty = false; ivKeepAlive(true); ivWatch(true); ivRender();
     api('GET', '/ui/api/interviewer/interview/' + id + '/editing').then(function (r) { if (iv.id === id && r.lock && r.lock.staff && !r.lock.mine) { iv.blocked = { reason: 'held', staff: true }; ivRender(); } }).catch(function () {});
-    api('GET', '/ui/api/interviewer/interview/' + id).then(function (b) { if (iv.id !== id) return; iv.detail = b; if (b.score) { var f = ivForm(id); f.grades = b.score.grades; f.note = b.score.note; f.fb = b.score.client_feedback || ''; } ivRender(); })
+    api('GET', '/ui/api/interviewer/interview/' + id).then(function (b) { if (iv.id !== id) return; iv.detail = b; if (b.score) { var f = ivForm(id); f.grades = b.score.grades; f.note = b.score.note; f.fb = b.score.client_feedback || ''; } else if (b.draft) { var fd = ivForm(id); if (!Object.keys(fd.touched).length && !fd.note && !fd.fb) { Object.keys(b.draft.grades || {}).forEach(function (k) { fd.grades[k] = b.draft.grades[k]; fd.touched[k] = true; }); fd.note = b.draft.note || ''; fd.fb = b.draft.client_feedback || ''; iv.draftSavedAt = b.draft.saved_at; } } ivRender(); })
       .catch(function () { if (iv.id === id) { iv.detailErr = 'This interview could not be opened.'; ivRender(); } });
     api('GET', '/ui/api/booking/' + id + '/documents').then(function (l) { if (iv.id !== id) return; iv.docs = l.items || []; ivRender(); }).catch(function (e) { if (iv.id === id) { iv.docsErr = e && (e.status === 403 || e.status === 404) ? 'The documents are not available for this interview right now. The company opens them from 2 hours before until 2 hours after the interview.' : 'The documents could not be loaded. Try again.'; ivRender(); } });
   }
-  function ivClose() { var id = iv.id; if (id && iv.dirty) api('POST', '/ui/api/interviewer/interview/' + id + '/editing', { release: true }).catch(function () {}); if (iv.hb) { clearInterval(iv.hb); iv.hb = null; } ivWatch(false); iv.dirty = false; iv.blocked = null; ivCloseView(); iv.id = null; iv.detail = null; ivKeepAlive(false); ivLoad(); ivRender(); }
+  function ivClose() { if (iv.draftFlush) iv.draftFlush(); var id = iv.id; if (id && iv.dirty) api('POST', '/ui/api/interviewer/interview/' + id + '/editing', { release: true }).catch(function () {}); if (iv.hb) { clearInterval(iv.hb); iv.hb = null; } ivWatch(false); iv.dirty = false; iv.blocked = null; ivCloseView(); iv.id = null; iv.detail = null; ivKeepAlive(false); ivLoad(); ivRender(); }
   function ivCloseView() { iv.urls.forEach(function (u) { URL.revokeObjectURL(u); }); iv.urls = []; iv.view = null; }
   function ivShowDoc(d) {
     var id = iv.id; ivCloseView(); iv.view = { id: d.id, label: d.label, loading: true }; ivRender();
@@ -2347,18 +2350,24 @@
     if (!scorable) { card.appendChild(h('p', { class: 'note', text: 'This interview is ' + statusLabel(b.status).toLowerCase() + ', so there is nothing to score.' })); return card; }
     if (!started && !locked) { card.appendChild(h('p', { class: 'note', text: 'Scoring opens when the interview starts.' })); return card; }
     var totalEl = h('strong', { text: '0' }); var wordEl = h('span', { class: 'chip' }); var msg = h('p', { class: 'err', role: 'alert' });
+    var dmsg = h('span', { class: 'note ivdraftmsg', id: 'iv-draft-msg', role: 'status', text: iv.draftSavedAt ? 'Draft saved ' + fmt12(iv.draftSavedAt) : '' });
+    function hasWork() { return Object.keys(f.touched).length > 0 || (f.note || '').trim() !== '' || (f.fb || '').trim() !== ''; }
+    function saveDraft(manual) { clearTimeout(iv.draftT); iv.draftT = null; if (locked || iv.blocked || iv.busy) return Promise.resolve(); if (!hasWork()) { if (manual) dmsg.textContent = 'Nothing to save yet.'; return Promise.resolve(); } var g = {}; Object.keys(f.touched).forEach(function (k) { g[k] = f.grades[k]; }); dmsg.textContent = 'Saving draft...';
+      return api('POST', '/ui/api/interviewer/interview/' + b.id + '/draft', { grades: g, note: f.note || '', client_feedback: f.fb || '' }).then(function (r) { iv.draftSavedAt = (r && r.saved_at) || new Date().toISOString(); dmsg.textContent = 'Draft saved ' + fmt12(iv.draftSavedAt) + '. You can close this page and come back.'; })
+        .catch(function (e) { dmsg.textContent = e && e.status === 409 ? 'This interview already has a score.' : 'Draft not saved. Check your connection and press Save draft.'; }); }
+    function queueDraft() { dmsg.textContent = 'Unsaved changes...'; clearTimeout(iv.draftT); iv.draftT = setTimeout(function () { saveDraft(false); }, 4000); iv.draftFlush = function () { if (iv.draftT) saveDraft(false); iv.draftFlush = null; }; }
     function recalc() { var t = 0, all = true; crit.forEach(function (c) { if (typeof f.grades[c.id] === 'number') t += f.grades[c.id]; if (!f.touched[c.id] && !locked) all = false; }); totalEl.textContent = String(t); var w = ivResultWord(t, max); wordEl.textContent = all ? 'Result: ' + w : 'Score all criteria'; wordEl.className = 'chip ' + (all ? ivChipKind(w) : ''); }
     crit.forEach(function (c) {
       var cur = typeof f.grades[c.id] === 'number' ? f.grades[c.id] : 0;
       var num = h('input', { type: 'number', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label, disabled: locked || blocked });
       var rng = h('input', { type: 'range', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label + ' slider', disabled: locked || blocked });
-      function set(v) { v = Math.max(0, Math.min(c.max, Math.round(Number(v) || 0))); f.grades[c.id] = v; f.touched[c.id] = true; num.value = String(v); rng.value = String(v); msg.textContent = ''; recalc(); }
+      function set(v) { v = Math.max(0, Math.min(c.max, Math.round(Number(v) || 0))); f.grades[c.id] = v; f.touched[c.id] = true; num.value = String(v); rng.value = String(v); msg.textContent = ''; recalc(); queueDraft(); }
       rng.addEventListener('input', function () { set(rng.value); }); num.addEventListener('change', function () { set(num.value); });
       card.appendChild(h('div', { class: 'ivcrit' }, h('span', { text: c.label + ' (0 to ' + c.max + ')' }), rng, num));
     });
     card.appendChild(h('div', { class: 'ivtotal' }, h('span', null, 'Total ', totalEl, ' / ' + max), wordEl));
-    var note = h('textarea', { 'aria-label': 'Internal note', placeholder: 'At least 10 characters', disabled: locked || blocked }); note.value = f.note || ''; note.addEventListener('input', function () { f.note = note.value; msg.textContent = ''; });
-    var fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked || blocked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; });
+    var note = h('textarea', { 'aria-label': 'Internal note', placeholder: 'At least 10 characters', disabled: locked || blocked }); note.value = f.note || ''; note.addEventListener('input', function () { f.note = note.value; msg.textContent = ''; queueDraft(); });
+    var fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked || blocked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; queueDraft(); });
     card.appendChild(h('div', { class: 'ivnotes' },
       h('div', { class: 'ivnote internal' }, h('h4', { text: 'Internal note' }), h('p', { class: 'note', text: 'Staff only. The client never sees this. Required.' }), note),
       h('div', { class: 'ivnote client' }, h('h4', { text: 'Feedback for the client' }), h('p', { class: 'note', text: 'Optional. The facilitator can fix the wording before the result is sent.' }), fb)));
@@ -2369,10 +2378,11 @@
         for (var i = 0; i < crit.length; i++) if (!f.touched[crit[i].id]) { msg.textContent = 'Score ' + crit[i].label + ' first.'; return; }
         if ((f.note || '').trim().length < 10) { msg.textContent = 'Add an internal note of at least 10 characters.'; return; }
         iv.busy = true; btn.textContent = 'Submitting...';
-        api('POST', '/ui/api/interviewer/interview/' + b.id + '/score', { grades: f.grades, note: f.note.trim(), client_feedback: (f.fb || '').trim() }).then(function () { iv.busy = false; toast('Score submitted and locked.', 'ok'); ivOpen(b.id); })
+        clearTimeout(iv.draftT); iv.draftT = null; iv.draftFlush = null; api('POST', '/ui/api/interviewer/interview/' + b.id + '/score', { grades: f.grades, note: f.note.trim(), client_feedback: (f.fb || '').trim() }).then(function () { iv.busy = false; toast('Score submitted and locked.', 'ok'); ivOpen(b.id); })
           .catch(function (e) { iv.busy = false; btn.textContent = 'Submit score and note'; msg.textContent = e && e.status === 409 ? 'This interview already has a score. Reload it.' : (e && e.message) || 'The score could not be saved. Try again.'; });
       } });
-      card.appendChild(h('div', { class: 'ivsubmit' }, msg, btn));
+      var dbtn = h('button', { class: 'btn secondary', type: 'button', id: 'iv-draft', text: 'Save draft', disabled: blocked, onclick: function () { saveDraft(true); } });
+      card.appendChild(h('div', { class: 'ivsubmit' }, msg, dbtn, btn, dmsg));
       card.appendChild(h('p', { class: 'note', text: 'After you submit, the score is locked. Only the facilitator can change it, and every change is recorded with a name.' }));
     }
     recalc(); return card;

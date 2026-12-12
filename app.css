@@ -663,3 +663,5 @@ main.solo { max-width: 1180px; margin: 0 auto; }
 /* D-72: help box inside the interview page */
 .ivhelp summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 .ivhelp .pwsteps { margin: 8px 0 12px; }
+.ivdraftmsg { align-self: center; margin-left: 8px; }
+.ivsubmit { flex-wrap: wrap; gap: 8px; }
