@@ -118,7 +118,18 @@
   function fitText(t) { if (!t.offsetParent && !t.offsetHeight) return; t.style.height = 'auto'; if (t.scrollHeight) { t.style.height = (t.scrollHeight + t.offsetHeight - t.clientHeight) + 'px'; t.style.overflowY = 'hidden'; } }
   function fitAll() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(function () { fitQueued = false; var y = window.scrollY; var d = document.querySelector('.drawer'); var dy = d ? d.scrollTop : 0; Array.prototype.forEach.call(document.querySelectorAll('textarea'), fitText); window.scrollTo(0, y); if (d) d.scrollTop = dy; }); }
   function labelTables() { Array.prototype.forEach.call(document.querySelectorAll('table:not(.cards)'), function (t) { var heads = Array.prototype.map.call(t.querySelectorAll('thead th'), function (x) { return x.textContent; }); if (!heads.length) return; t.className = (t.className ? t.className + ' ' : '') + 'cards'; Array.prototype.forEach.call(t.querySelectorAll('tbody tr'), function (tr) { Array.prototype.forEach.call(tr.children, function (td, i) { td.setAttribute('data-label', heads[i] || ''); }); }); }); }
-  if (window.MutationObserver) new MutationObserver(function () { labelTables(); fitAll(); }).observe(document.documentElement, { childList: true, subtree: true });
+  var lastTab = null, enterTimer = null;
+  function enterScreen() {
+    var key = (state.user ? state.tab : 'login') + '|' + (document.querySelector('.hero, .accgrid') ? 'data' : ''); if (key === lastTab || !document.body) return; lastTab = key;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.body.classList.add('entering'); clearTimeout(enterTimer); enterTimer = setTimeout(function () { document.body.classList.remove('entering'); }, 1800);
+    Array.prototype.forEach.call(document.querySelectorAll('.countup, .stat .num, .acctile strong'), function (el) {
+      var end = Number(el.textContent); if (!(end > 0) || Math.floor(end) !== end) return; var t0 = null;
+      function step(t) { if (t0 === null) t0 = t; var p = Math.min(1, (t - t0) / 900); el.textContent = String(Math.round(end * (1 - Math.pow(1 - p, 3)))); if (p < 1) requestAnimationFrame(step); }
+      requestAnimationFrame(step); setTimeout(function () { el.textContent = String(end); }, 1200);
+    });
+  }
+  if (window.MutationObserver) new MutationObserver(function () { labelTables(); enterScreen(); fitAll(); }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'TEXTAREA') fitAll(); }, true);
   document.addEventListener('toggle', fitAll, true); window.addEventListener('resize', fitAll);
   function passkeyDialog() {
@@ -1409,7 +1420,7 @@
     if (!data) return h('div', { class: 'card' }, h('h2', { text: 'Interview report' }), filters, h('p', { class: 'note', text: 'Loading the report...' }));
     var m = data.meta || {};
     function metricTable(c) {
-      var rows = [['Interviews', c.total, ''], ['Attended', c.attended, pct(c.attended, c.total)], ['Cancelled', c.cancelled, pct(c.cancelled, c.total)], ['No show', c.no_show, pct(c.no_show, c.total)], ['Not completed', c.not_completed, pct(c.not_completed, c.total)],
+      var rows = [['Interviews', c.total, ''], ['Attended and scored', c.scored, pct(c.scored, c.total)], ['Attended', c.attended, pct(c.attended, c.total)], ['Cancelled', c.cancelled, pct(c.cancelled, c.total)], ['No show', c.no_show, pct(c.no_show, c.total)], ['Not completed', c.not_completed, pct(c.not_completed, c.total)],
         ['Upcoming', c.upcoming, pct(c.upcoming, c.total)], ['Past, outcome not recorded yet', c.unrecorded, ''], ['Moved to another date (older history only)', c.moved, ''],
         ['Rescheduled at least once (whatever the ending)', c.rescheduled_any, ''], ['Rescheduled more than once', c.rescheduled_more_than_once, ''], ['Rescheduled, then attended (already counted as attended)', c.rescheduled_then_attended, ''],
         ['Rescheduled and still waiting for the new date', c.rescheduled_waiting, '']];
@@ -1417,12 +1428,12 @@
         h('tbody', null, rows.map(function (r) { return h('tr', null, h('td', { text: r[0] }), h('td', { text: String(r[1] || 0) }), h('td', { text: r[2] })); })));
     }
     function grid(rows, firstHead, label) {
-      var heads = [firstHead, 'Interviews', 'Attended', 'Cancelled', 'No show', 'Not completed', 'Upcoming', 'Rescheduled, then attended', 'Rescheduled, still waiting'];
+      var heads = [firstHead, 'Interviews', 'Attended and scored', 'Attended', 'Cancelled', 'No show', 'Not completed', 'Upcoming', 'Rescheduled, then attended', 'Rescheduled, still waiting'];
       if (!rows.length) return h('p', { class: 'note', text: 'Nothing in this period.' });
       return h('table', null, h('thead', null, h('tr', null, heads.map(function (x) { return h('th', { text: x }); }))),
-        h('tbody', null, rows.map(function (r) { var l = label(r); return h('tr', null, (l && l.nodeType) ? h('td', null, l) : h('td', { text: l }), [r.total, r.attended, r.cancelled, r.no_show, r.not_completed, r.upcoming, r.rescheduled_then_attended, r.rescheduled_waiting].map(function (v) { return h('td', { text: String(v || 0) }); })); })));
+        h('tbody', null, rows.map(function (r) { var l = label(r); return h('tr', null, (l && l.nodeType) ? h('td', null, l) : h('td', { text: l }), [r.total, r.scored, r.attended, r.cancelled, r.no_show, r.not_completed, r.upcoming, r.rescheduled_then_attended, r.rescheduled_waiting].map(function (v) { return h('td', { text: String(v || 0) }); })); })));
     }
-    function sumSeries(rows) { var by = {}; rows.forEach(function (r) { var k = r.period; var o = by[k] = by[k] || { period: k, total: 0, attended: 0, cancelled: 0, no_show: 0, not_completed: 0, upcoming: 0, rescheduled_then_attended: 0, rescheduled_waiting: 0 }; Object.keys(o).forEach(function (c) { if (c !== 'period') o[c] += r[c] || 0; }); }); return Object.keys(by).sort().map(function (k) { return by[k]; }); }
+    function sumSeries(rows) { var by = {}; rows.forEach(function (r) { var k = r.period; var o = by[k] = by[k] || { period: k, total: 0, scored: 0, attended: 0, cancelled: 0, no_show: 0, not_completed: 0, upcoming: 0, rescheduled_then_attended: 0, rescheduled_waiting: 0 }; Object.keys(o).forEach(function (c) { if (c !== 'period') o[c] += r[c] || 0; }); }); return Object.keys(by).sort().map(function (k) { return by[k]; }); }
     function section(title, badge, c, series, byAdvisor, byPosition, byCountry) {
       return h('div', { class: 'card' }, h('h2', null, badge || '', badge ? ' ' : '', title), metricTable(c),
         h('h3', { text: 'By ' + f.group }), grid(series, 'Period', function (r) { return period(r.period); }),
@@ -1431,7 +1442,12 @@
         byCountry ? [h('h3', { text: 'By country applied' }), grid(byCountry, 'Country applied', function (r) { return r.country; })] : null);
     }
     var by = data.by_company || {}; var companies = ['RGOS', 'RGAB'].filter(function (k) { return by[k]; });
-    var blocks = [h('div', { class: 'card' }, h('h2', { text: 'Interview report' }),
+    var all = data.total || {}; var missing = Math.max(0, (all.attended || 0) - (all.scored || 0));
+    function heroTile(cls, label, c) { return h('div', { class: 'herotile ' + cls }, h('span', { class: 'heroname', text: label }), h('strong', { class: 'countup', text: String((c && c.scored) || 0) }), h('span', { text: 'attended and scored' })); }
+    var hero = h('div', { class: 'card hero' }, h('h2', { text: 'Interviews attended and scored' }), h('p', { class: 'heroperiod', text: (f.preset === 'month' ? 'This month, ' : '') + m.from + ' to ' + m.to }),
+      h('div', { class: 'herogrid' }, f.company ? null : heroTile('total', 'Both companies', all), companies.map(function (k) { return heroTile(k, k, by[k]); })),
+      missing || all.unrecorded ? h('p', { class: 'note', text: 'Not counted: ' + missing + ' attended with no score yet, and ' + (all.unrecorded || 0) + ' past interviews with nothing recorded.' }) : h('p', { class: 'note', text: 'Every attended interview has its score.' }));
+    var blocks = [hero, h('div', { class: 'card' }, h('h2', { text: 'Interview report' }),
       h('p', { class: 'note', text: 'One line per interview, counted by how it ended: a client who rescheduled and then attended counts as attended, not as rescheduled. From ' + (m.core_from || '') + ' the numbers are Core\'s own bookings; before that day they come from the history the companies sent, with their own status names and no reschedule counts. The first block is both companies together, then each company: per ' + f.group + ', per advisor or counselor and per position.' }), msg), filters,
       clientsPanel(f), section(f.company ? f.company + ' only, all in one' : 'Both companies together', null, data.total || {}, sumSeries(data.series || []), null, null, null)];
     companies.forEach(function (k) {
