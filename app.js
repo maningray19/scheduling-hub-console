@@ -48,7 +48,7 @@
     if (Date.now() - lastProblemAt < 15000) return; lastProblemAt = Date.now();
     var body = { area: m[3] || (m[4] ? 'details' : 'lists'), status: typeof failed === 'number' ? failed : (failed ? 0 : 200), ms: Math.min(Math.round(ms), 600000), note: failed ? String(failed).slice(0, 40) : 'slow' }; var bid = m[2] || m[4]; if (bid) body.booking = bid;
     try { var base = window.PIC_API_BASE || ''; var h = { 'content-type': 'application/json', 'x-pic-csrf': '1' }; var tk = base ? getToken() : null; if (tk) h.authorization = 'Bearer ' + tk;
-      fetch(base + '/ui/api/ui-problem', { method: 'POST', credentials: base ? 'omit' : 'same-origin', headers: h, body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) { /* reporting must never disturb the screen */ }
+      fetch(regional(base, '/ui/api/ui-problem'), { method: 'POST', credentials: base ? 'omit' : 'same-origin', headers: h, body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) { /* reporting must never disturb the screen */ }
   }
   /* D-72: display tidy-up. Names, job titles, programs and countries are typed by sales in the company systems, often in small letters or with typos.
      Here they are shown in proper English: capital letters fixed and obvious spelling slips corrected against a word list. Display only: the company record is never changed. */
@@ -91,6 +91,8 @@
     if (typeof j.label === 'string' && typeof j.value === 'string' && TIDY_INFO[j.label.trim().toLowerCase()]) j.value = tidyText(j.value, true);
     return j;
   }
+  // The service answers from one region. Asking for that region in the address avoids a redirect: iPhone Safari drops the site's name on a redirect and every save or sign-in is refused.
+  function regional(base, path) { return base ? base + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'forceFunctionRegion=ap-northeast-1' : path; }
   function api(method, path, body, requestOptions) {
     var t0 = Date.now(); var failed = null;
     var requestUser = state.user; var requestSession = typeof liveSession === 'number' ? liveSession : 0;
@@ -106,12 +108,12 @@
     if (externalSignal) { if (externalSignal.aborted) cancelRequest(); else externalSignal.addEventListener('abort', cancelRequest, { once: true }); }
     opts.signal = controller.signal;
     var timer = setTimeout(function () { expired = true; controller.abort(); }, method === 'GET' ? (/\/live-updates/.test(path) ? 35000 : /\/preview/.test(path) ? 60000 : 25000) : 45000);
-    return fetch(base + path, opts).then(function (r) {
+    return fetch(regional(base, path), opts).then(function (r) {
       return r.json().catch(function (e) { if (expired) throw e; return null; }).then(function (j) {
         if (r.ok && !(typeof isPendingActionResponse === 'function' && isPendingActionResponse(j)) && (!j || j.ok !== false) && toastFor(method, path)) toast(toastFor(method, path));
         if (j && j.token && (path === '/ui/api/login' || path === '/ui/api/login-sso' || path === '/ui/api/launch') && base) setToken(j.token, j.user && j.user.role);
         if (path === '/ui/api/logout' && base) setToken(null);
-        if (r.status === 401 && path !== '/ui/api/login' && state.user === requestUser && (typeof liveSession !== 'number' || liveSession === requestSession)) { if (typeof endSession === 'function') endSession(); else state.user = null; render(); }
+        if (r.status === 401 && path !== '/ui/api/login' && !(j && j.error && j.error.code === 'invalid_credentials') && state.user === requestUser && (typeof liveSession !== 'number' || liveSession === requestSession)) { if (typeof endSession === 'function') endSession(); else state.user = null; render(); }
         if (!r.ok) { var e = new Error((j && j.error && j.error.message) || 'Request failed'); e.code = j && j.error && j.error.code; e.status = r.status; throw e; }
         return typeof tidyPayload === 'function' ? tidyPayload(j) : j;
       });
@@ -1919,7 +1921,8 @@
     function fail(e) {
       busy(false); totp.value = '';
       err.textContent = e && e.status === 429 ? 'Too many attempts. Wait a few minutes and try again.'
-        : e instanceof TypeError ? 'Could not reach the service. Check your internet connection and try again.'
+        : e instanceof TypeError || (e && (e.code === 'network_error' || e.code === 'request_timeout')) ? 'Could not reach the service. Check your internet connection and try again.'
+        : e && e.status === 403 ? 'The service refused this request. Close this page, open it again and sign in.'
         : stage === 'company' ? 'Your e-mail or password was not accepted by the company login. Check them and try again.'
         : stage === 'companycode' ? 'The two-step code was not accepted. Type the newest code from your authenticator app.'
         : method === 'local' ? 'Login name or password not accepted. Signing in for the first time? Leave the code empty and paste the temporary password exactly as sent, without spaces. Otherwise type the newest code from your authenticator app.'
@@ -2471,7 +2474,7 @@
       if (n1.value !== n2.value) { msg.textContent = 'The two new ' + word + 's do not match.'; return; }
       btn.disabled = true; msg.textContent = '';
       api('POST', '/ui/api/change-password', { current_password: cur.value, new_password: n1.value, totp: code.value.trim() }).then(function () { state.user.must_change_password = false; state.user.needs_totp_setup = false; state.changingPassword = false; toast(setup ? 'Setup finished. Use your new ' + word + ' and the app code from now on.' : (pin ? 'PIN changed.' : 'Password changed.'), 'ok'); render(); })
-        .catch(function (e) { btn.disabled = false; msg.textContent = (e && e.message) || 'This could not be saved.'; });
+        .catch(function (e) { btn.disabled = false; msg.textContent = e && e.code === 'invalid_credentials' ? 'Not saved: the current ' + (setup ? 'temporary password' : word + ' or password') + ' or the 6-digit code was not accepted. You are still signed in. Type them again with the newest code.' : (e && e.message) || 'This could not be saved.'; });
     } });
     var steps = setup ? h('ol', { class: 'pwsteps' },
       h('li', null, h('strong', { text: 'Install Google Authenticator' }), ' on your phone (free): search "Google Authenticator" in the App Store or Google Play. Microsoft Authenticator also works.'),
