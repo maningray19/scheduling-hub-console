@@ -2033,6 +2033,7 @@
       busy(false); totp.value = '';
       err.textContent = e && e.status === 429 ? 'Too many attempts. Wait a few minutes and try again.'
         : e instanceof TypeError || (e && (e.code === 'network_error' || e.code === 'request_timeout')) ? 'Could not reach the service. Check your internet connection and try again.'
+        : e && e.code === 'access_closed' ? 'This account is not open at this hour. Sign in during your allowed hours, or ask the Super Admin to open it.'
         : e && e.status === 403 ? 'The service refused this request. Close this page, open it again and sign in.'
         : stage === 'company' ? 'Your e-mail or password was not accepted by the company login. Check them and try again.'
         : stage === 'companycode' ? 'The two-step code was not accepted. Type the newest code from your authenticator app.'
