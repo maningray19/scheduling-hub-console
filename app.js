@@ -132,6 +132,23 @@
   if (window.MutationObserver) new MutationObserver(function () { labelTables(); enterScreen(); fitAll(); }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'TEXTAREA') fitAll(); }, true);
   document.addEventListener('toggle', fitAll, true); window.addEventListener('resize', fitAll);
+  function resetInterviewerDialog() {
+    var old = document.getElementById('reset-dialog'); if (old) old.remove();
+    var out = h('div'); var msg = h('p', { class: 'err', role: 'alert' });
+    var go = h('button', { class: 'btn', type: 'button', id: 'reset-go', text: 'Reset now', onclick: function () {
+      go.disabled = true; msg.textContent = '';
+      api('POST', '/ui/api/interviewer-reset', {}).then(function (r) {
+        var text = ['Hi, your interview account is ready again.', '', '1) Open ' + location.origin, '2) Choose "Login name"', '3) Login name: ' + r.email, '4) Temporary password: ' + r.temporary_password, '5) Leave the Authenticator code EMPTY and press Sign in', '6) The next screen sets up Google Authenticator and your own PIN (at least 6 numbers). Please finish it.', '', 'After that, always sign in with your PIN and the 6-digit code. Please do not share or screenshot your PIN.'].join('\n');
+        var box = h('textarea', { readonly: 'readonly', rows: '13', 'aria-label': 'Message for the interviewer', id: 'reset-text' }); box.value = text;
+        var copy = function () { box.select(); (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Copied. Paste it in WhatsApp.', 'ok'); }).catch(function () { msg.textContent = 'Press and hold the message to copy it.'; }); };
+        go.remove(); out.appendChild(h('p', { class: 'note', text: 'Done. This message is shown only once.' })); out.appendChild(box);
+        out.appendChild(h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', id: 'reset-copy', text: 'Copy message', onclick: copy }), navigator.share ? h('button', { class: 'btn secondary', type: 'button', text: 'Share to WhatsApp', onclick: function () { navigator.share({ text: text }).catch(function () {}); } }) : null));
+      }).catch(function (e) { go.disabled = false; msg.textContent = (e && e.message) || 'The reset did not work. Try again.'; });
+    } });
+    var dlg = h('dialog', { id: 'reset-dialog' }, h('h2', { text: 'Reset interviewer sign-in' }), h('p', { class: 'note', text: 'Use this when the interviewer forgot the password or PIN. He gets a temporary password, chooses his own PIN and sets up Google Authenticator again. He is signed out everywhere.' }), go, out, msg,
+      h('div', { class: 'ivsubmit' }, h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } })));
+    document.body.appendChild(dlg); dlg.showModal();
+  }
   function passkeyDialog() {
     var old = document.getElementById('passkey-dialog'); if (old) old.remove();
     var list = h('div'); var msg = h('p', { class: 'err', role: 'alert' });
@@ -2765,6 +2782,7 @@
         limited() ? h('button', { class: 'btn secondary', type: 'button', id: 'pw-open', text: 'Change password', onclick: function () { state.changingPassword = true; render(); } }) : null,
         limited() ? null : h('button', { class: 'btn secondary' + (tourSeen() ? '' : ' hint'), type: 'button', id: 'tour-btn', text: 'Tour', title: 'A two-minute guided tour', onclick: function () { if (window.PICTour) window.PICTour.start(); } }),
         u.role === 'approver' ? h('button', { class: 'btn secondary', type: 'button', id: 'passkey-btn', text: 'Passkey', onclick: passkeyDialog }) : null,
+        u.role === 'approver' ? h('button', { class: 'btn secondary', type: 'button', id: 'reset-btn', text: 'Reset interviewer', onclick: resetInterviewerDialog }) : null,
         h('button', { class: 'btn secondary', type: 'button', id: 'reload', text: '\u21bb Refresh', 'aria-label': 'Refresh the page', onclick: refreshPage }),
         h('button', { class: 'btn secondary', type: 'button', id: 'logout', text: 'Sign out', onclick: function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } })),
       limited() ? ivNav() : h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } }); })),
