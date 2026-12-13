@@ -23,7 +23,7 @@
   // D-75: the interviewer and the facilitator stay signed in through the working day. Their sign-in is also kept on this device (until 8 PM Dubai at the latest), so closing the tab, switching apps or a phone restarting the browser does not sign them out. Sign out clears it.
   function getToken() { var t = null; try { t = window.sessionStorage.getItem('pic_token'); } catch (e) { t = window.__pic_token || null; } if (t) return t; try { var w = JSON.parse(window.localStorage.getItem('pic_token_wd') || 'null'); if (w && w.t && w.exp > Date.now()) return w.t; if (w) window.localStorage.removeItem('pic_token_wd'); } catch (e) { /* none */ } return null; }
   function setToken(t, role) { window.__pic_token = t; try { if (t) window.sessionStorage.setItem('pic_token', t); else window.sessionStorage.removeItem('pic_token'); } catch (e) { /* kept in memory only */ }
-    try { if (t && (role === 'interviewer' || role === 'facilitator')) { var dub = new Date(Date.now() + 4 * 3600000); var end = Date.UTC(dub.getUTCFullYear(), dub.getUTCMonth(), dub.getUTCDate(), 20, 0) - 4 * 3600000; if (end - Date.now() < 7200000) end += 86400000; window.localStorage.setItem('pic_token_wd', JSON.stringify({ t: t, exp: Math.min(end, Date.now() + 16 * 3600000) })); } else if (!t || role) window.localStorage.removeItem('pic_token_wd'); } catch (e) { /* not kept on this device */ } }
+    try { if (t && role === 'interviewer') { window.localStorage.setItem('pic_token_wd', JSON.stringify({ t: t, exp: Date.now() + 30 * 86400000 })); } else if (t && role === 'facilitator') { var dub = new Date(Date.now() + 4 * 3600000); var end = Date.UTC(dub.getUTCFullYear(), dub.getUTCMonth(), dub.getUTCDate(), 20, 0) - 4 * 3600000; if (end - Date.now() < 7200000) end += 86400000; window.localStorage.setItem('pic_token_wd', JSON.stringify({ t: t, exp: Math.min(end, Date.now() + 16 * 3600000) })); } else if (!t || role) window.localStorage.removeItem('pic_token_wd'); } catch (e) { /* not kept on this device */ } }
   function toast(msg, kind) {
     var box = document.querySelector('.toasts'); if (!box) { box = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.appendChild(box); }
     var t = h('div', { class: 'toast' + (kind ? ' ' + kind : ''), text: msg }); box.appendChild(t);
@@ -2327,7 +2327,7 @@
   function ivLoad() {
     if (iv.loading) return; iv.loading = true;
     var from = new Date(Date.now() - 31 * 86400000).toISOString(), to = new Date(Date.now() + 9 * 86400000).toISOString();
-    api('GET', '/ui/api/interviewer/calendar?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)).then(function (c) { iv.items = c.items || []; iv.error = ''; })
+    if (typeof getToken === 'function' && getToken()) setToken(getToken(), 'interviewer'); api('GET', '/ui/api/interviewer/calendar?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)).then(function (c) { iv.items = c.items || []; iv.error = ''; })
       .catch(function () { iv.error = 'The interviews could not be loaded. Try again.'; if (!iv.items) iv.items = []; }).then(function () { iv.loading = false; ivRender(); });
   }
   function ivRender() { var m = document.getElementById('main'); if (!m) return; m.textContent = ''; var rc = !iv.id && !iv.page ? resumeCard() : null; if (rc) m.appendChild(rc); m.appendChild(iv.page === 'clock' && !iv.id ? ivClockPage() : iv.page === 'guide' && !iv.id ? ivGuidePage() : iv.id ? ivWorkspace() : ivHome());
@@ -2474,6 +2474,10 @@
     pane.appendChild(page);
     wrap.appendChild(h('div', { class: 'card ivsplit' }, list, pane));
     wrap.appendChild(ivScoreCard(b));
+    if (iv.view && window.matchMedia('(min-width: 1000px)').matches) {
+      pane.insertBefore(h('button', { class: 'btn secondary ivviewclose', type: 'button', text: 'Close document', onclick: function () { ivCloseView(); ivRender(); } }), pane.firstChild);
+      var main = h('div', { class: 'ivleft' }); while (wrap.firstChild) main.appendChild(wrap.firstChild); wrap.appendChild(main); wrap.appendChild(pane); wrap.classList.add('has-view');
+    }
     return wrap;
   }
   function stepBox(n, title, help) { return h('section', { class: 'stepbox', 'data-step': String(n) }, h('h4', { class: 'stephead' }, h('span', { class: 'stepnum', text: String(n) }), h('span', { text: 'Step ' + n + ': ' + title }), h('span', { class: 'stepmark' })), h('p', { class: 'note stepwhy', text: help || '' })); }

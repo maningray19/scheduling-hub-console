@@ -804,3 +804,15 @@ nav.tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px rgba(82, 219, 197,
 .warnbar { position: relative; padding-right: 58px; } .warnclose { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 42px; height: 42px; border-radius: 50%; border: 1px solid #ffffff66; background: #00000033; color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
 .resumecard { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border: 2px solid var(--focus); } .resumecard > div { flex: 1 1 200px; min-width: 0; } .resumecard p { margin: 4px 0 0; overflow-wrap: anywhere; } .resumecard .btn { min-height: 44px; }
 #reset-dialog { width: min(94vw, 460px); } #reset-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; }
+
+/* interviewer on a laptop: the document on the right, work on the left */
+@media (min-width: 1000px) {
+  main.solo:has(.ivw.has-view) { max-width: 1600px; }
+  .ivw.has-view { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+  .ivw.has-view .ivleft { min-width: 0; }
+  .ivw.has-view .ivsplit { grid-template-columns: 1fr; }
+  .ivw.has-view > .ivview { position: sticky; top: 96px; min-width: 0; }
+  .ivw.has-view .ivpage { height: calc(100vh - 200px); min-height: 360px; overflow: auto; }
+  .ivw.has-view .ivframe { height: 100%; }
+  .ivviewclose { display: block; margin: 0 0 8px auto; }
+}
