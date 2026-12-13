@@ -828,3 +828,8 @@ nav.tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px rgba(82, 219, 197,
   .ivw.has-view .ivframe { height: 100%; }
   .ivviewclose { display: block; margin: 0 0 8px auto; }
 }
+.ivnot { display: none; font-style: normal; font-weight: 800; font-size: 12px; margin-left: 8px; color: #f59e0b; }
+.ivcrit.missing { outline: 2px solid #f59e0b; outline-offset: 4px; border-radius: 8px; }
+.ivcrit.missing .ivnot { display: inline-block; }
+.ivmiss { color: #f59e0b; font-weight: 700; margin: 8px 0 0; }
+.ivmiss:empty { display: none; }

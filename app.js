@@ -2755,27 +2755,28 @@
     if (blocked) card.appendChild(h('p', { class: 'ivblock', role: 'alert', text: iv.blocked.reason === 'already_scored' ? 'This interview already has a score. Nothing to enter.' : 'The facilitator is scoring or editing this interview right now. You can keep reading the documents. This page unlocks by itself when she is done.' }));
     if (!scorable) { card.appendChild(h('p', { class: 'note', text: 'This interview is ' + statusLabel(b.status).toLowerCase() + ', so there is nothing to score.' })); return card; }
     if (!started && !locked) { card.appendChild(h('p', { class: 'note', text: 'Scoring opens when the interview starts.' })); return card; }
-    var totalEl = h('strong', { text: '0' }); var wordEl = h('span', { class: 'chip' }); var msg = h('p', { class: 'err', role: 'alert' });
+    var missEl = h('p', { class: 'ivmiss', role: 'status' }); var totalEl = h('strong', { text: '0' }); var wordEl = h('span', { class: 'chip' }); var msg = h('p', { class: 'err', role: 'alert' });
     var dmsg = h('span', { class: 'note ivdraftmsg', id: 'iv-draft-msg', role: 'status', text: iv.draftSavedAt ? 'Draft saved ' + fmt12(iv.draftSavedAt) : '' });
     function hasWork() { return Object.keys(f.touched).length > 0 || (f.note || '').trim() !== '' || (f.fb || '').trim() !== ''; }
     function saveDraft(manual) { clearTimeout(iv.draftT); iv.draftT = null; if (locked || iv.blocked || iv.busy) return Promise.resolve(); if (!hasWork()) { if (manual) dmsg.textContent = 'Nothing to save yet.'; return Promise.resolve(); } var g = {}; Object.keys(f.touched).forEach(function (k) { g[k] = f.grades[k]; }); dmsg.textContent = 'Saving draft...';
       return api('POST', '/ui/api/interviewer/interview/' + b.id + '/draft', { grades: g, note: f.note || '', client_feedback: f.fb || '' }).then(function (r) { iv.draftSavedAt = (r && r.saved_at) || new Date().toISOString(); dmsg.textContent = 'Draft saved ' + fmt12(iv.draftSavedAt) + '. You can close this page and come back.'; })
         .catch(function (e) { dmsg.textContent = e && e.status === 409 ? 'This interview already has a score.' : 'Draft not saved. Check your connection and press Save draft.'; }); }
     function queueDraft() { dmsg.textContent = 'Unsaved changes...'; clearTimeout(iv.draftT); iv.draftT = setTimeout(function () { saveDraft(false); }, 4000); iv.draftFlush = function () { if (iv.draftT) saveDraft(false); iv.draftFlush = null; }; }
-    function recalc() { var t = 0, all = true; crit.forEach(function (c) { if (typeof f.grades[c.id] === 'number') t += f.grades[c.id]; if (!f.touched[c.id] && !locked) all = false; }); totalEl.textContent = String(t); var w = ivResultWord(t, max); wordEl.textContent = all ? 'Result: ' + w : 'Score all criteria'; wordEl.className = 'chip ' + (all ? ivChipKind(w) : ''); gate(); }
+    function recalc() { var t = 0, all = true; crit.forEach(function (c) { if (typeof f.grades[c.id] === 'number') t += f.grades[c.id]; if (!f.touched[c.id] && !locked) all = false; }); totalEl.textContent = String(t); var w = ivResultWord(t, max); var miss = locked ? [] : crit.filter(function (c) { return !f.touched[c.id]; }); wordEl.textContent = all ? 'Result: ' + w : miss.length === 1 ? '1 score missing' : miss.length + ' scores missing'; wordEl.className = 'chip ' + (all ? ivChipKind(w) : ''); missEl.textContent = miss.length ? 'Still to score: ' + miss.map(function (c) { return c.label; }).join(', ') + '. Move its slider, or tap the slider to keep the number shown.' : ''; gate(); }
     var note = null, fb = null, btn = null;
     function gate() { if (!note || (!locked && !btn)) return; var one = locked || crit.every(function (c) { return f.touched[c.id]; }); var two = one && (locked || (f.note || '').trim().length >= 10);
-      stepSet(sec1, one ? 'done' : 'now'); stepSet(sec2, !one ? 'wait' : two ? 'done' : 'now', 'Finish step 1 first.'); stepSet(sec3, !two ? 'wait' : locked ? 'done' : 'now', 'Finish step ' + (one ? 2 : 1) + ' first.');
+      stepSet(sec1, one ? 'done' : 'now'); stepSet(sec2, !one ? 'wait' : two ? 'done' : 'now', 'Finish step 1 first. ' + missEl.textContent); stepSet(sec3, !two ? 'wait' : locked ? 'done' : 'now', 'Finish step ' + (one ? 2 : 1) + ' first.');
       note.disabled = fb.disabled = locked || blocked || !one; if (btn) btn.disabled = blocked || !two; }
     crit.forEach(function (c) {
       var cur = typeof f.grades[c.id] === 'number' ? f.grades[c.id] : 0;
       var num = h('input', { type: 'number', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label, disabled: locked || blocked });
       var rng = h('input', { type: 'range', min: '0', max: String(c.max), step: '1', value: String(cur), 'aria-label': c.label + ' slider', disabled: locked || blocked });
-      function set(v) { v = Math.max(0, Math.min(c.max, Math.round(Number(v) || 0))); f.grades[c.id] = v; f.touched[c.id] = true; num.value = String(v); rng.value = String(v); msg.textContent = ''; recalc(); queueDraft(); }
-      rng.addEventListener('input', function () { set(rng.value); }); num.addEventListener('change', function () { set(num.value); });
-      sec1.appendChild(h('div', { class: 'ivcrit' }, h('span', { text: c.label + ' (0 to ' + c.max + ')' }), rng, num));
+      function set(v) { v = Math.max(0, Math.min(c.max, Math.round(Number(v) || 0))); f.grades[c.id] = v; f.touched[c.id] = true; row.classList.remove('missing'); num.value = String(v); rng.value = String(v); msg.textContent = ''; recalc(); queueDraft(); }
+      rng.addEventListener('input', function () { set(rng.value); }); ['click', 'pointerup'].forEach(function (ev) { rng.addEventListener(ev, function () { if (!f.touched[c.id] && !rng.disabled) set(rng.value); }); }); num.addEventListener('change', function () { set(num.value); });
+      var row = h('div', { class: 'ivcrit' + (!locked && !f.touched[c.id] ? ' missing' : '') }, h('span', null, c.label + ' (0 to ' + c.max + ')', h('em', { class: 'ivnot', text: 'Not scored yet' })), rng, num); sec1.appendChild(row);
     });
     sec1.appendChild(h('div', { class: 'ivtotal' }, h('span', null, 'Total ', totalEl, ' / ' + max), wordEl));
+    sec1.appendChild(missEl);
     card.appendChild(sec1); card.appendChild(sec2); card.appendChild(sec3);
     note = h('textarea', { 'aria-label': 'Internal note', placeholder: 'At least 10 characters', disabled: locked || blocked }); note.value = f.note || ''; note.addEventListener('input', function () { f.note = note.value; msg.textContent = ''; queueDraft(); gate(); });
     fb = h('textarea', { 'aria-label': 'Feedback for the client', placeholder: 'One or two polite, factual sentences', disabled: locked || blocked }); fb.value = f.fb || ''; fb.addEventListener('input', function () { f.fb = fb.value; queueDraft(); });
