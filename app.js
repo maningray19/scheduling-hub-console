@@ -725,7 +725,6 @@
 
   // ------------------------------------------------------------ notices (the owner writes, the facilitator reads and presses "Got it")
   function loadNotices() {
-    if (limited()) return Promise.resolve();
     return api('GET', '/ui/api/notices').then(function (r) { var before = JSON.stringify(state.notices); state.notices = r.items; if (JSON.stringify(r.items) !== before) updateNoticesUi(); }).catch(function () {});
   }
   // redraws only the notice bar and the gate, never the screen under them (so a playing tutorial is never rebuilt)
@@ -736,7 +735,7 @@
     if (gate && gate.dataset.id === keep) return; if (og) og.remove(); if (gate) { document.body.appendChild(gate); setTimeout(gate.__check, 30); }
   }
   function noticesBar() {
-    var memoRole = state.user.role === 'facilitator' || state.user.role === 'approver';
+    var memoRole = state.user.role === 'facilitator' || state.user.role === 'approver' || state.user.role === 'interviewer';
     var waiting = (state.notices || []).filter(function (n) { return n.active && !n.acked && n.mandatory; });
     if (state.user.role === 'approver' && state.gateSnoozed && waiting.length) return h('div', { class: 'notices memo-bar', role: 'status' }, h('span', { text: waiting.length + (waiting.length === 1 ? ' notice is' : ' notices are') + ' waiting for you. ' }), h('button', { class: 'btn', type: 'button', id: 'memo-read', text: 'Read now', onclick: function () { state.gateSnoozed = false; updateNoticesUi(); } }));
     var open = (state.notices || []).filter(function (n) { return n.active && !n.acked && (!n.mandatory || !memoRole); }); if (!open.length) return null;
@@ -764,7 +763,7 @@
     var title = h('input', { type: 'text', id: 'nt-title', maxlength: '140', placeholder: 'Title', 'aria-label': 'Notice title' });
     var body = h('textarea', { id: 'nt-body', rows: '4', maxlength: '4000', placeholder: 'What the facilitator should know or do', 'aria-label': 'Notice text' });
     var gated = h('input', { type: 'checkbox', id: 'nt-gated' });
-    var aud = h('select', { id: 'nt-aud', 'aria-label': 'Who sees it' }, [['facilitator', 'The facilitator and owners'], ['all', 'Everyone who signs in']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+    var aud = h('select', { id: 'nt-aud', 'aria-label': 'Who sees it' }, [['facilitator', 'The facilitator and owners'], ['all', 'Everyone who signs in'], ['interviewer', 'The interviewer only']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
     return h('div', { class: 'card' }, h('h2', { text: 'Notices' }), h('p', { class: 'note', text: 'A notice shows at the top of the Command Center until the person presses "Got it". It is recorded who saw it and when.' }),
       h('div', { class: 'field' }, h('label', { text: 'Title' }), title), h('div', { class: 'field' }, h('label', { text: 'Text' }), body), h('div', { class: 'field' }, h('label', { text: 'Show to' }), aud), h('div', { class: 'field' }, h('label', { for: 'nt-gated', text: 'Gated: the person must press "Got it" before using the Command Center' }), gated),
       h('button', { class: 'btn', type: 'button', text: 'Post notice', onclick: function () { api('POST', '/ui/api/notices', { title: title.value, body: body.value, audience: aud.value, mandatory: gated.checked }).then(function () { title.value = ''; body.value = ''; return refreshTab(); }).catch(function (x) { msg.textContent = x.message; }); } }), msg,
@@ -1053,7 +1052,7 @@
   }
   // a gated (mandatory) notice covers the screen until the person presses "Got it"
   function gateOverlay() {
-    var gateRole = state.user && (state.user.role === 'facilitator' || (state.user.role === 'approver' && !state.gateSnoozed));   // owners see the same centred memo; "Read later" lets them reach the emergency controls first
+    var gateRole = state.user && (state.user.role === 'facilitator' || state.user.role === 'interviewer' || (state.user.role === 'approver' && !state.gateSnoozed));   // owners see the same centred memo; "Read later" lets them reach the emergency controls first
     var pending = gateRole ? (state.notices || []).filter(function (x) { return x.active && x.mandatory && !x.acked; }) : [];
     var n = pending[0]; document.body.classList.toggle('gated', !!n); if (!n) return null;
     var reached = false, sending = false, initialized = false, disposed = false, reviewingAll = false;
@@ -2325,7 +2324,7 @@
   function ivResultWord(total, max) { var pct = max ? total * 100 / max : 0; return pct >= 75 ? 'Passed' : pct >= 50 ? 'On Hold' : 'Failed'; }
   function ivChipKind(w) { return w === 'Passed' ? 'ok' : w === 'On Hold' ? 'warn' : 'bad'; }
   function ivLoad() {
-    if (iv.loading) return; iv.loading = true;
+    if (iv.loading) return; iv.loading = true; loadNotices();
     var from = new Date(Date.now() - 31 * 86400000).toISOString(), to = new Date(Date.now() + 9 * 86400000).toISOString();
     if (typeof getToken === 'function' && getToken()) setToken(getToken(), 'interviewer'); api('GET', '/ui/api/interviewer/calendar?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)).then(function (c) { iv.items = c.items || []; iv.error = ''; })
       .catch(function () { iv.error = 'The interviews could not be loaded. Try again.'; if (!iv.items) iv.items = []; }).then(function () { iv.loading = false; ivRender(); });
