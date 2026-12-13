@@ -1904,9 +1904,9 @@
         grid.appendChild(h('div', { class: 'docpanel' }, h('h4', { text: d.label }), body));
         api('GET', '/ui/api/booking/' + b.id + '/documents/' + encodeURIComponent(d.id)).then(function (f) {
           var bin = atob(f.data_base64); var arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-          var u = URL.createObjectURL(new Blob([arr], { type: f.mime })); urls.push(u); body.textContent = '';
-          body.appendChild(f.mime === 'application/pdf' ? (limited() || window.matchMedia('(max-width: 999px), (pointer: coarse)').matches ? pdfPages(arr, d.label, '') : h('iframe', { class: 'docframe', src: u, title: d.label })) : h('img', { class: 'docimg', src: u, alt: d.label }));
-          var ext = ({ 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' })[f.mime] || 'bin';
+          var kind = fileKind(arr, f.mime); var u = URL.createObjectURL(new Blob([arr], { type: PICTURES[kind] || (kind === 'pdf' ? 'application/pdf' : 'application/octet-stream') })); urls.push(u); body.textContent = '';
+          body.appendChild(kind === 'pdf' && !limited() && !window.matchMedia('(max-width: 999px), (pointer: coarse)').matches ? h('iframe', { class: 'docframe', src: u, title: d.label }) : docView(arr, f.mime, d.label, '', 'docimg', u));
+          var ext = fileSaveExt(kind, f.mime);
           if (!limited()) body.appendChild(h('div', { class: 'docactions' }, h('button', { class: 'btn secondary', type: 'button', text: 'Download', onclick: function (e) {
             var btn = e.target; btn.disabled = true;
             api('POST', '/ui/api/booking/' + b.id + '/documents/' + encodeURIComponent(d.id) + '/download', {}).then(function () { var a = document.createElement('a'); a.href = u; a.download = (d.kind || 'document').replace(/[^A-Za-z0-9_-]/g, '') + '.' + ext; document.body.appendChild(a); a.click(); a.remove(); toast('Download recorded and started'); }).catch(function () { toast('The download could not be recorded, so it was not made. Try again.'); }).then(function () { btn.disabled = false; });
@@ -2439,17 +2439,185 @@
           cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
           box.appendChild(cv);
           return pg.render({ canvas: cv, viewport: vp }).promise.then(function () {
-            if (stamp) {   // the viewer's name and the time on every page, so a screenshot shows who took it
-              var c = cv.getContext('2d'); c.save(); c.globalAlpha = 0.14; c.fillStyle = '#000'; c.font = 'bold 40px sans-serif'; c.textAlign = 'center';
-              for (var y = 220; y < cv.height; y += 460) { c.save(); c.translate(cv.width / 2, y); c.rotate(-0.4); c.fillText(stamp, 0, 0); c.restore(); }
-              c.restore();
-            }
+            stampCanvas(cv, stamp);
             return draw(n + 1);
           });
         });
       }
       return draw(1);
     }).catch(function () { box.textContent = ''; box.appendChild(h('p', { class: 'err', text: 'This document could not be opened. Refresh the page and try again.' })); });
+    return box;
+  }
+  // Any uploaded file type. The type is read from the file itself; only a PDF or a picture is ever handed to the browser as a link, everything else is drawn here and nothing leaves the device.
+  var viewerLibs = {};
+  function viewerLib(file) {
+    if (!viewerLibs[file]) viewerLibs[file] = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = new URL('viewers/' + file, document.baseURI).href; s.onload = ok; s.onerror = function () { delete viewerLibs[file]; s.remove(); no(new Error('load')); }; document.head.appendChild(s); });
+    return viewerLibs[file];
+  }
+  function fileKind(b, mime) {
+    var head = String.fromCharCode.apply(null, b.subarray(0, 1024)); var at = function (i, s) { return head.substr(i, s.length) === s; };
+    if (head.indexOf('%PDF-') >= 0) return 'pdf';
+    if (at(0, '\xFF\xD8\xFF')) return 'jpg';
+    if (at(0, '\x89PNG')) return 'png';
+    if (at(0, 'GIF8')) return 'gif';
+    if (at(0, 'RIFF') && at(8, 'WEBP')) return 'webp';
+    if (at(0, 'BM')) return 'bmp';
+    if (at(0, 'II*\x00') || at(0, 'MM\x00*')) return 'tiff';
+    if (at(4, 'ftyp')) return /^(avif|avis)/.test(head.substr(8, 4)) ? 'avif' : /^(hei|hev|mif1|msf1)/.test(head.substr(8, 4)) ? 'heic' : 'other';
+    if (at(0, 'PK\x03\x04')) return 'zip';
+    if (at(0, '\xD0\xCF\x11\xE0')) return 'oldoffice';
+    if (at(0, '{\\rtf')) return 'rtf';
+    if (mime === 'image/svg+xml' || /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(head)) return 'svg';
+    for (var i = 0; i < Math.min(b.length, 4000); i++) if (b[i] < 9 || (b[i] > 13 && b[i] < 32 && b[i] !== 27)) return 'other';
+    return 'text';
+  }
+  var PICTURES = { jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', svg: 'image/svg+xml' };
+  var SAVE_AS = { pdf: 'pdf', jpg: 'jpg', png: 'png', gif: 'gif', webp: 'webp', bmp: 'bmp', avif: 'avif', svg: 'svg', tiff: 'tif', heic: 'heic', rtf: 'rtf', text: 'txt' };
+  function fileSaveExt(kind, mime) { return SAVE_AS[kind] || ({ 'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.ms-excel': 'xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/vnd.oasis.opendocument.text': 'odt' })[mime] || 'bin'; }
+  // Old Word files (.doc): the text is read out of the file here.
+  function oldWordText(b) {
+    var v = new DataView(b.buffer, b.byteOffset, b.byteLength), u16 = function (o) { return v.getUint16(o, true); }, u32 = function (o) { return v.getUint32(o, true); };
+    var ss = 1 << u16(30), per = ss / 4, i, j;
+    var at = function (n) { return (n + 1) * ss; };
+    var fatSecs = []; for (i = 0; i < 109; i++) { var s0 = u32(76 + i * 4); if (s0 < 0xFFFFFFFA) fatSecs.push(s0); }
+    var dif = u32(68); for (i = 0; dif < 0xFFFFFFFA && i < 100; i++) { for (j = 0; j < per - 1; j++) { var s1 = u32(at(dif) + j * 4); if (s1 < 0xFFFFFFFA) fatSecs.push(s1); } dif = u32(at(dif) + (per - 1) * 4); }
+    var fat = []; fatSecs.forEach(function (s) { for (var k = 0; k < per; k++) fat.push(u32(at(s) + k * 4)); });
+    function chain(start, table, size, unit, off) { var out = new Uint8Array(size), pos = 0, s = start, guard = 0; while (s < 0xFFFFFFFA && pos < size && guard++ < 200000) { var o = off(s); out.set(o.subarray(0, Math.min(unit, size - pos)), pos); pos += unit; s = table[s]; } return out; }
+    var big = function (start, size) { return chain(start, fat, size, ss, function (s) { return b.subarray(at(s), at(s) + ss); }); };
+    var dirLen = 0; for (var d = u32(48); d < 0xFFFFFFFA && dirLen < 1000 * ss; d = fat[d]) dirLen += ss;
+    var dir = big(u32(48), dirLen), dv = new DataView(dir.buffer), ent = {};
+    for (i = 0; i + 128 <= dir.length; i += 128) { var nl = dv.getUint16(i + 64, true); if (!nl) continue; var name = new TextDecoder('utf-16le').decode(dir.subarray(i, i + nl - 2)); ent[name] = { type: dir[i + 66], start: dv.getUint32(i + 116, true), size: dv.getUint32(i + 120, true) }; }
+    var root = ent['Root Entry'], mini = root ? big(root.start, root.size) : null;
+    var mfatLen = u32(64) * ss, mfatB = mfatLen ? big(u32(60), mfatLen) : new Uint8Array(0), mfat = []; var mv = new DataView(mfatB.buffer); for (i = 0; i + 4 <= mfatB.length; i += 4) mfat.push(mv.getUint32(i, true));
+    var stream = function (n) { var e = ent[n]; if (!e) throw new Error('missing'); if (e.size > b.length) throw new Error('bad'); return e.size < u32(56) ? chain(e.start, mfat, e.size, 64, function (s) { return mini.subarray(s * 64, s * 64 + 64); }) : big(e.start, e.size); };
+    var doc = stream('WordDocument'), w = new DataView(doc.buffer, doc.byteOffset, doc.byteLength), flags = w.getUint16(10, true);
+    if (flags & 0x100) throw new Error('protected');
+    var tbl = stream(flags & 0x200 ? '1Table' : '0Table'), t = new DataView(tbl.buffer, tbl.byteOffset, tbl.byteLength);
+    var p = w.getUint32(0x1A2, true), end = p + w.getUint32(0x1A6, true), ccp = w.getUint32(0x4C, true);
+    while (p < end && tbl[p] === 1) p += 3 + t.getUint16(p + 1, true);
+    if (tbl[p] !== 2) throw new Error('bad');
+    var n = (t.getUint32(p + 1, true) - 4) / 12, cps = p + 5, pcds = cps + (n + 1) * 4, text = '';
+    var one = new TextDecoder('windows-1252'), two = new TextDecoder('utf-16le');
+    for (i = 0; i < n; i++) {
+      var len = t.getUint32(cps + (i + 1) * 4, true) - t.getUint32(cps + i * 4, true), fc = t.getUint32(pcds + i * 8 + 2, true);
+      if (fc & 0x40000000) { var o1 = (fc & 0x3FFFFFFF) / 2; text += one.decode(doc.subarray(o1, o1 + len)); } else text += two.decode(doc.subarray(fc, fc + len * 2));
+      if (text.length >= ccp || text.length > 300000) break;
+    }
+    return text.slice(0, Math.min(ccp, 200000)).replace(/\x13[^\x13\x14\x15]*\x14?/g, '').replace(/\r|\x0B|\x0C/g, '\n').replace(/\x07/g, '\t').replace(/[\x00-\x08\x0E-\x1F]/g, '');
+  }
+  // Word, Excel, PowerPoint and OpenDocument files are all packed files; open the pack and show what is inside.
+  function packedView(bytes, sheet) {
+    return viewerLib('jszip.min.js').then(function () { return window.JSZip.loadAsync(bytes.slice().buffer); }).then(function (zip) {
+      var has = function (n) { return !!zip.file(n); };
+      var xml = function (n) { var f = zip.file(n); return f ? f.async('string').then(function (s) { if (s.length > 8000000) throw new Error('large'); return new DOMParser().parseFromString(s, 'application/xml'); }) : Promise.resolve(null); };
+      var all = function (node, name) { return Array.prototype.slice.call(node.getElementsByTagNameNS('*', name)); };
+      var numbered = function (re) { return Object.keys(zip.files).filter(function (n) { return re.test(n); }).sort(function (a, b) { return a.match(/(\d+)\.xml$/)[1] - b.match(/(\d+)\.xml$/)[1]; }).slice(0, 40); };
+      if (has('word/document.xml')) return viewerLib('mammoth.browser.min.js').then(function () { return window.mammoth.convertToHtml({ arrayBuffer: bytes.slice().buffer }); }).then(function (r) { cleanNodes(new DOMParser().parseFromString(r.value, 'text/html').body, sheet()); });
+      if (has('xl/workbook.xml')) return Promise.all([xml('xl/sharedStrings.xml'), Promise.all(numbered(/^xl\/worksheets\/sheet\d+\.xml$/).map(xml))]).then(function (r) {
+        var shared = r[0] ? all(r[0], 'si').map(function (si) { return all(si, 't').map(function (x) { return x.textContent; }).join(''); }) : [];
+        var el = sheet();
+        r[1].forEach(function (ws, n) {
+          el.appendChild(h('h4', { text: 'Sheet ' + (n + 1) }));
+          var table = document.createElement('table');
+          all(ws, 'row').slice(0, 500).forEach(function (row) {
+            var tr = document.createElement('tr'), col = 0;
+            all(row, 'c').forEach(function (c) {
+              var letters = (c.getAttribute('r') || '').replace(/\d+/g, ''), want = 0; for (var k = 0; k < letters.length; k++) want = want * 26 + letters.charCodeAt(k) - 64;
+              while (col < want - 1 && col < 40) { tr.appendChild(document.createElement('td')); col++; }
+              if (col >= 40) return;
+              var v = all(c, 'v')[0], val = c.getAttribute('t') === 's' && v ? shared[Number(v.textContent)] : c.getAttribute('t') === 'inlineStr' ? all(c, 't').map(function (x) { return x.textContent; }).join('') : v ? v.textContent : '';
+              var td = document.createElement('td'); td.textContent = val || ''; tr.appendChild(td); col++;
+            });
+            table.appendChild(tr);
+          });
+          el.appendChild(table);
+        });
+      });
+      if (has('ppt/presentation.xml')) return Promise.all(numbered(/^ppt\/slides\/slide\d+\.xml$/).map(xml)).then(function (slides) {
+        var el = sheet(); slides.forEach(function (s, n) { el.appendChild(h('h4', { text: 'Slide ' + (n + 1) })); all(s, 'p').forEach(function (p) { var t = all(p, 't').map(function (x) { return x.textContent; }).join(''); if (t.trim()) el.appendChild(h('p', { text: t })); }); });
+      });
+      if (has('content.xml')) return xml('content.xml').then(function (d) { var el = sheet(); Array.prototype.forEach.call(d.getElementsByTagName('*'), function (p) { if (p.localName === 'p' || p.localName === 'h') el.appendChild(h('p', { text: p.textContent })); }); });
+      // any other packed file: say what is inside
+      var el2 = sheet(); el2.appendChild(h('p', { text: 'This is a packed (zip) file. It holds:' })); Object.keys(zip.files).slice(0, 200).forEach(function (n) { el2.appendChild(h('p', { text: n })); });
+    });
+  }
+  // Rich text: walk the file and keep only the words, skipping the font, colour, style and picture blocks.
+  function rtfText(src) {
+    var out = '', skip = 0, depth = 0, i = 0, m, re = /\\([a-z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\([^a-z'])|([{}])|[\r\n]+|([^\\{}\r\n]+)/gi;
+    var HIDE = /^(fonttbl|colortbl|stylesheet|info|pict|listtable|listoverridetable|rsidtbl|themedata|colorschememapping|datastore|latentstyles|object|fldinst|header|footer|generator|xmlnstbl)$/;
+    var cp = new TextDecoder('windows-1252'), skipChars = 0;
+    while ((m = re.exec(src)) && out.length < 200000) {
+      if (m[5] === '{') { depth++; continue; }
+      if (m[5] === '}') { if (skip === depth) skip = 0; depth--; continue; }
+      if (skip) continue;
+      if (m[4] === '*') { skip = depth; continue; }
+      if (m[1]) {
+        var w = m[1];
+        if (HIDE.test(w)) skip = depth; else if (w === 'par' || w === 'line' || w === 'row') out += '\n'; else if (w === 'tab' || w === 'cell') out += '\t';
+        else if (w === 'u') { out += String.fromCharCode((Number(m[2]) + 65536) % 65536); skipChars = 1; }
+      } else if (m[3]) { if (skipChars) skipChars--; else out += cp.decode(new Uint8Array([parseInt(m[3], 16)])); }
+      else if (m[4]) { if (m[4] === '~') out += ' '; else if ('\\{}'.indexOf(m[4]) >= 0) out += m[4]; }
+      else if (m[6]) { var t = m[6]; if (skipChars) { t = t.slice(skipChars); skipChars = 0; } out += t; }
+    }
+    return out;
+  }
+  function stampLayer(stamp) { if (!stamp) return null; var w = h('div', { class: 'docstamp', 'aria-hidden': 'true' }); for (var i = 0; i < 6; i++) w.appendChild(h('span', { text: stamp })); return w; }
+  // Keep only plain text structure from a converted Word file: no links, scripts, styles or outside pictures.
+  function cleanNodes(from, to) {
+    var OK = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, UL: 1, OL: 1, LI: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TD: 1, TH: 1, STRONG: 1, EM: 1, U: 1, S: 1, SUP: 1, SUB: 1, BR: 1, IMG: 1 };
+    Array.prototype.forEach.call(from.childNodes, function (n) {
+      if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.nodeValue)); return; }
+      if (n.nodeType !== 1) return;
+      if (!OK[n.tagName]) { cleanNodes(n, to); return; }
+      if (n.tagName === 'IMG') { var src = n.getAttribute('src') || ''; if (/^data:image\/(png|jpe?g|gif|webp|bmp);base64,/i.test(src)) { var im = document.createElement('img'); im.src = src; to.appendChild(im); } return; }
+      var el = document.createElement(n.tagName); ['colspan', 'rowspan'].forEach(function (a) { var v = n.getAttribute(a); if (/^\d{1,3}$/.test(v || '')) el.setAttribute(a, v); });
+      cleanNodes(n, el); to.appendChild(el);
+    });
+  }
+  function canvasPage(box, w, h2, stamp) {
+    var cv = h('canvas', { class: 'pdfpage', onclick: function () { box.classList.toggle('big'); } }); cv.width = w; cv.height = h2; box.appendChild(cv); return cv;
+  }
+  function stampCanvas(cv, stamp) {   // the viewer's name and the time on every page, so a screenshot shows who took it
+    if (!stamp) return;
+    var c = cv.getContext('2d'); var u = cv.width / 1400; c.save(); c.globalAlpha = 0.14; c.fillStyle = '#000'; c.font = 'bold ' + Math.max(14, Math.round(40 * u)) + 'px sans-serif'; c.textAlign = 'center';
+    for (var y = 220 * u; y < cv.height; y += 460 * u) { c.save(); c.translate(cv.width / 2, y); c.rotate(-0.4); c.fillText(stamp, 0, 0); c.restore(); }
+    c.restore();
+  }
+  function docView(bytes, mime, label, stamp, imgClass, url) {
+    var kind = fileKind(bytes, mime);
+    if (PICTURES[kind]) { var img = h('img', { class: imgClass, src: url, alt: label }); return stamp ? h('div', { class: 'docwrap' }, img, stampLayer(stamp)) : img; }
+    if (kind === 'pdf') return pdfPages(bytes, label, stamp);
+    var box = h('div', { class: 'pdfpages', role: 'document', 'aria-label': label }, h('p', { class: 'note', text: 'Opening...' }));
+    var fail = function (msg) { box.textContent = ''; box.appendChild(h('p', { class: 'err', text: msg || 'This document could not be opened. Refresh the page and try again.' })); };
+    var cannot = 'This type of file cannot be shown on screen. Please ask for it as a PDF, a Word file or a photo.';
+    var sheet = function () { var el = h('div', { class: 'docsheet' }); box.textContent = ''; box.appendChild(h('div', { class: 'docwrap' }, el, stampLayer(stamp))); return el; };
+    var decoder = new TextDecoder(bytes[0] === 0xFF && bytes[1] === 0xFE ? 'utf-16le' : 'utf-8');
+    if (kind === 'text') { var t = decoder.decode(bytes); sheet().appendChild(h('pre', { text: t.slice(0, 200000) })); }
+    else if (kind === 'rtf') {
+      var plain = rtfText(decoder.decode(bytes));
+      sheet().appendChild(h('pre', { text: plain.trim().slice(0, 200000) }));
+    } else if (kind === 'zip') { packedView(bytes, sheet).catch(function () { fail(cannot); });
+    } else if (kind === 'oldoffice') {
+      try { var words = oldWordText(bytes); sheet().appendChild(h('pre', { text: words })); } catch (e) { fail(cannot); }
+    } else if (kind === 'heic') {   // iPhone photo
+      viewerLib('libheif.js').then(function () {
+        var lib = window.libheif(); return Promise.resolve(lib.ready || lib).then(function () {
+          var images = new lib.HeifDecoder().decode(bytes); if (!images.length) throw new Error('empty');
+          var im = images[0], w = im.get_width(), h2 = im.get_height(); box.textContent = '';
+          var cv = canvasPage(box, w, h2, stamp), c = cv.getContext('2d');
+          return new Promise(function (ok, no) { im.display(c.createImageData(w, h2), function (data) { if (!data) return no(new Error('decode')); c.putImageData(data, 0, 0); stampCanvas(cv, stamp); ok(); }); });
+        });
+      }).catch(function () { fail(); });
+    } else if (kind === 'tiff') {   // scanner pictures
+      viewerLib('UTIF.js').then(function () {
+        var buf = bytes.slice().buffer; var pages = window.UTIF.decode(buf).filter(function (p) { return p.t256; }).slice(0, 40); if (!pages.length) throw new Error('empty');
+        box.textContent = '';
+        pages.forEach(function (p) {
+          window.UTIF.decodeImage(buf, p); var rgba = window.UTIF.toRGBA8(p);
+          var cv = canvasPage(box, p.width, p.height, stamp), c = cv.getContext('2d'); var data = c.createImageData(p.width, p.height); data.data.set(rgba.subarray(0, data.data.length)); c.putImageData(data, 0, 0); stampCanvas(cv, stamp);
+        });
+      }).catch(function () { fail(); });
+    } else fail(cannot);
     return box;
   }
   function ivForm(id) { if (!iv.forms[id]) iv.forms[id] = { grades: {}, touched: {}, note: '', fb: '' }; return iv.forms[id]; }
@@ -2467,8 +2635,8 @@
     api('GET', '/ui/api/booking/' + id + '/documents/' + encodeURIComponent(d.id)).then(function (f) {
       if (iv.id !== id || !iv.view || iv.view.id !== d.id) return;
       var bin = atob(f.data_base64); var arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      var u = URL.createObjectURL(new Blob([arr], { type: f.mime })); iv.urls.push(u); iv.view = { id: d.id, label: d.label, url: u, mime: f.mime };
-      if (f.mime === 'application/pdf') iv.view.pages = pdfPages(arr, d.label, (state.user.display_name || 'Interviewer') + ' - ' + localDate(new Date().toISOString()) + ' ' + fmt12(new Date().toISOString()));
+      var kind = fileKind(arr, f.mime); var u = URL.createObjectURL(new Blob([arr], { type: PICTURES[kind] || 'application/octet-stream' })); iv.urls.push(u); iv.view = { id: d.id, label: d.label };
+      iv.view.node = docView(arr, f.mime, d.label, (state.user.display_name || 'Interviewer') + ' - ' + localDate(new Date().toISOString()) + ' ' + fmt12(new Date().toISOString()), 'ivimg', u);
       ivRender();
     }).catch(function () { if (iv.view && iv.view.id === d.id) { iv.view = { id: d.id, label: d.label, err: true }; ivRender(); } });
   }
@@ -2503,7 +2671,7 @@
     if (!iv.view) page.appendChild(h('p', { class: 'note', text: 'Press View on a document. It opens here, view only: no download.' }));
     else if (iv.view.loading) page.appendChild(h('p', { class: 'note', text: 'Opening...' }));
     else if (iv.view.err) page.appendChild(h('p', { class: 'err', text: 'This document could not be opened.' }));
-    else { page.appendChild(iv.view.mime === 'application/pdf' ? iv.view.pages : h('img', { class: 'ivimg', src: iv.view.url, alt: iv.view.label })); }
+    else { page.appendChild(iv.view.node); }
     var stamp = (state.user.display_name || 'Interviewer') + ' - ' + localDate(new Date().toISOString()) + ' ' + fmt12(new Date().toISOString());
     page.appendChild(h('div', { class: 'ivwm', 'aria-hidden': 'true', text: stamp }));
     pane.appendChild(page);

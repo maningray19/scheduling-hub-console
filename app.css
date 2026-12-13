@@ -628,6 +628,14 @@ nav.tabs button[aria-selected=true] { background: linear-gradient(110deg, #17274
 .pdfpages .note { color: #4b5563; }
 .pdfpage { display: block; width: 100%; height: auto; margin: 0 0 8px; border: 1px solid #d1d5db; background: #fff; cursor: zoom-in; }
 .pdfpages.big .pdfpage { width: 200%; cursor: zoom-out; }
+.docwrap { position: relative; }
+.docsheet { background: #fff; color: #111; padding: 14px; border: 1px solid #d1d5db; overflow-x: auto; font: 15px/1.5 Segoe UI, system-ui, sans-serif; overflow-wrap: anywhere; }
+.docsheet pre { white-space: pre-wrap; font: inherit; margin: 0; }
+.docsheet img { max-width: 100%; height: auto; }
+.docsheet table { border-collapse: collapse; max-width: 100%; }
+.docsheet td, .docsheet th { border: 1px solid #d1d5db; padding: 4px 6px; vertical-align: top; }
+.docstamp { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: .09; display: flex; flex-direction: column; justify-content: space-around; align-items: center; }
+.docstamp span { transform: rotate(-22deg); font: 800 18px/1.2 Segoe UI, system-ui, sans-serif; color: #000; white-space: nowrap; }
 .ivwm { position: absolute; right: 10px; bottom: 8px; font-size: 12px; color: #6b7280; pointer-events: none; background: rgba(255,255,255,.8); padding: 2px 6px; border-radius: 6px; }
 .ivcrit { display: grid; grid-template-columns: 210px minmax(0, 1fr) 70px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .ivcrit input[type=number] { width: 70px; text-align: center; }
