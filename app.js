@@ -138,14 +138,14 @@
     var go = h('button', { class: 'btn', type: 'button', id: 'reset-go', text: 'Reset now', onclick: function () {
       go.disabled = true; msg.textContent = '';
       api('POST', '/ui/api/interviewer-reset', {}).then(function (r) {
-        var text = ['Hi, your interview account is ready again.', '', '1) Open ' + location.origin, '2) Choose "Login name"', '3) Login name: ' + r.email, '4) Temporary password: ' + r.temporary_password, '5) Leave the Authenticator code EMPTY and press Sign in', '6) The next screen sets up Google Authenticator and your own PIN (at least 6 numbers). Please finish it.', '', 'After that, always sign in with your PIN and the 6-digit code. Please do not share or screenshot your PIN.'].join('\n');
+        var text = ['Hi, your interview account is ready again.', '', '1) Open ' + location.origin, '2) Choose "Login name"', '3) Login name: ' + r.email, '4) Temporary PIN (type it in the "Password or PIN" box): ' + r.temporary_password, '5) Leave the Authenticator code EMPTY and press Sign in', '6) The next screen sets up Google Authenticator. Then choose your own PIN (at least 6 numbers). Please finish it.', '', 'After that, always sign in with your PIN and the 6-digit code. Please do not share or screenshot your PIN.'].join('\n');
         var box = h('textarea', { readonly: 'readonly', rows: '13', 'aria-label': 'Message for the interviewer', id: 'reset-text' }); box.value = text;
         var copy = function () { box.select(); (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Copied. Paste it in WhatsApp.', 'ok'); }).catch(function () { msg.textContent = 'Press and hold the message to copy it.'; }); };
         go.remove(); out.appendChild(h('p', { class: 'note', text: 'Done. This message is shown only once.' })); out.appendChild(box);
         out.appendChild(h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', id: 'reset-copy', text: 'Copy message', onclick: copy }), navigator.share ? h('button', { class: 'btn secondary', type: 'button', text: 'Share to WhatsApp', onclick: function () { navigator.share({ text: text }).catch(function () {}); } }) : null));
       }).catch(function (e) { go.disabled = false; msg.textContent = (e && e.message) || 'The reset did not work. Try again.'; });
     } });
-    var dlg = h('dialog', { id: 'reset-dialog' }, h('h2', { text: 'Reset interviewer sign-in' }), h('p', { class: 'note', text: 'Use this when the interviewer forgot the password or PIN. He gets a temporary password, chooses his own PIN and sets up Google Authenticator again. He is signed out everywhere.' }), go, out, msg,
+    var dlg = h('dialog', { id: 'reset-dialog' }, h('h2', { text: 'Reset interviewer sign-in' }), h('p', { class: 'note', text: 'Use this when the interviewer forgot the password or PIN. He gets a temporary PIN, chooses his own PIN and sets up Google Authenticator again. He is signed out everywhere.' }), go, out, msg,
       h('div', { class: 'ivsubmit' }, h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } })));
     document.body.appendChild(dlg); dlg.showModal();
   }
@@ -2054,7 +2054,7 @@
         : e && e.status === 403 ? 'The service refused this request. Close this page, open it again and sign in.'
         : stage === 'company' ? 'Your e-mail or password was not accepted by the company login. Check them and try again.'
         : stage === 'companycode' ? 'The two-step code was not accepted. Type the newest code from your authenticator app.'
-        : method === 'local' ? 'Login name or password not accepted. Signing in for the first time? Leave the code empty and paste the temporary password exactly as sent, without spaces. Otherwise type the newest code from your authenticator app.'
+        : method === 'local' ? 'Login name or password not accepted. Signing in for the first time? Leave the code empty and type the temporary PIN or password exactly as sent, without spaces. Otherwise type the newest code from your authenticator app.'
         : 'Your login is correct, but the 6-digit code was not accepted. In your authenticator app use the entry "Scheduling Hub", make sure the phone clock is set to automatic, and type the newest code.';
       (stage === 'company' ? pw : totp).focus();
     }
@@ -2085,7 +2085,7 @@
       canPasskey ? h('p', { class: 'note', text: 'Super Admin only. Add your passkey once, after signing in, with the Passkey button at the top.' }) : null,
       methods.length > 1 ? h('div', { class: 'seg login-methods', role: 'group', 'aria-label': 'Sign in with' }, methods.map(function (m) { return h('button', { type: 'button', 'aria-pressed': String(method === m[0]), text: m[1], onclick: function () { state.loginMethod = m[0]; render(); } }); })) : null,
       h('div', { class: 'field' }, h('label', { for: 'email', text: method === 'local' ? 'Login name' : 'E-mail (your ' + ((window.PIC_SSO[method] || {}).label || method) + ' login)' }), email), h('div', { class: 'field' }, h('label', { for: 'password', text: 'Password or PIN' }), h('div', { class: 'pwwrap' }, pw, h('button', { type: 'button', class: 'pwtoggle', 'aria-pressed': 'false', 'aria-label': 'Show password', text: 'Show', onclick: function (e) { var on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; e.target.textContent = on ? 'Hide' : 'Show'; e.target.setAttribute('aria-pressed', String(on)); e.target.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); pw.focus(); } }))),
-      h('div', { class: 'field' }, h('label', { for: 'totp', text: 'Authenticator code' }), totp, h('p', { class: 'note', text: 'Interviewer or new account: choose "Login name" above. Signing in for the first time with a temporary password? Leave the code empty: the next screen sets up Google Authenticator for you.' })), btn, status, err,
+      h('div', { class: 'field' }, h('label', { for: 'totp', text: 'Authenticator code' }), totp, h('p', { class: 'note', text: 'Interviewer or new account: choose "Login name" above. Signing in for the first time with a temporary PIN or password? Leave the code empty: the next screen sets up Google Authenticator for you.' })), btn, status, err,
       window.PIC_ENV === 'live' ? null : h('p', { class: 'note', text: 'Development build: synthetic test identities only.' }));
     if (window.PIC_ENV !== 'live') fetch((window.PIC_API_BASE || '') + '/ui/api/login-mode', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && m.demo === true && method === 'local') { totp.required = false; totp.parentNode.hidden = true; totp.parentNode.style.display = 'none'; form.insertBefore(h('p', { class: 'note', id: 'demo-note', text: 'DEMO environment: sign in with the demo login name and password only. No code is asked for here.' }), form.querySelector('.field')); } }).catch(function () {});   // the real service never says demo
     return form;
@@ -2343,7 +2343,7 @@
     }));
   }
   var IV_STEPS = [
-    ['Sign in the first time', 'Use the temporary password and leave the code empty. Install Google Authenticator, add the setup key, type the 6-digit code, and choose your own password.'],
+    ['Sign in the first time', 'Use the temporary PIN or password and leave the code empty. Install Google Authenticator, add the setup key, type the 6-digit code, and choose your own.'],
     ['Your day', 'The Interviews page lists today\'s interviews with the time in Dubai and in the client\'s country. Past interviews are one tap away.'],
     ['Open an interview', 'You see the client name, position, country applied and salary, plus a large live clock for the client\'s country, so you can answer "what time is it there?" at once.'],
     ['Documents', 'Press View beside a document. It opens on the right, view only, and cannot be downloaded.'],
@@ -2738,22 +2738,22 @@
     var msg = h('p', { class: 'err', role: 'alert', id: 'pw-msg' });
     var keyBox = h('code', { class: 'pwkey', id: 'pw-key', text: 'Loading your setup key...' });
     var btn = h('button', { class: 'btn', type: 'button', id: 'pw-save', text: setup ? 'Finish setup' : 'Save new ' + word, onclick: function () {
-      if (cur.value === '' || code.value.trim() === '') { msg.textContent = setup ? 'Enter the temporary password and the 6-digit code from the app.' : 'Enter your current password and the 6-digit code.'; return; }
+      if (cur.value === '' || code.value.trim() === '') { msg.textContent = setup ? 'Enter the temporary ' + word + ' and the 6-digit code from the app.' : 'Enter your current password and the 6-digit code.'; return; }
       if (pin ? !/^[0-9]{6,12}$/.test(n1.value) : n1.value.length < 12) { msg.textContent = pin ? 'The PIN needs 6 to 12 numbers.' : 'The new password needs at least 12 characters.'; return; }
       if (n1.value !== n2.value) { msg.textContent = 'The two new ' + word + 's do not match.'; return; }
       btn.disabled = true; msg.textContent = '';
       api('POST', '/ui/api/change-password', { current_password: cur.value, new_password: n1.value, totp: code.value.trim() }).then(function () { state.user.must_change_password = false; state.user.needs_totp_setup = false; state.changingPassword = false; toast(setup ? 'Setup finished. Use your new ' + word + ' and the app code from now on.' : (pin ? 'PIN changed.' : 'Password changed.'), 'ok'); render(); })
-        .catch(function (e) { btn.disabled = false; msg.textContent = e && e.code === 'invalid_credentials' ? 'Not saved: the current ' + (setup ? 'temporary password' : word + ' or password') + ' or the 6-digit code was not accepted. You are still signed in. Type them again with the newest code.' : (e && e.message) || 'This could not be saved.'; });
+        .catch(function (e) { btn.disabled = false; msg.textContent = e && e.code === 'invalid_credentials' ? 'Not saved: the current ' + (setup ? 'temporary ' + word : word + ' or password') + ' or the 6-digit code was not accepted. You are still signed in. Type them again with the newest code.' : (e && e.message) || 'This could not be saved.'; });
     } });
     var steps = setup ? h('ol', { class: 'pwsteps' },
       h('li', null, h('strong', { text: 'Install Google Authenticator' }), ' on your phone (free): search "Google Authenticator" in the App Store or Google Play. Microsoft Authenticator also works.'),
       h('li', null, 'Open the app, tap ', h('strong', { text: '+' }), ', then ', h('strong', { text: 'Enter a setup key' }), '. Account name: ', h('strong', { text: 'Command Center' }), '. Key: the code below. Type of key: ', h('strong', { text: 'Time based' }), '. Tap Add.'),
       h('li', null, 'The app now shows a 6-digit code that changes every 30 seconds. Type the current one in the box below.')) : null;
     var kids = [h('h1', { text: setup ? 'Set up your sign-in' : (forced ? 'Set your own password' : 'Change password') }),
-      h('p', { class: 'note', text: setup ? 'First sign-in. Two quick steps, then you can work: set up the code app, and choose your own ' + word + '.' : (forced ? 'You signed in with a temporary password. Choose your own now. You cannot use the Command Center until you do.' : 'Enter your current password and a code from the authenticator app.') }), steps,
+      h('p', { class: 'note', text: setup ? 'First sign-in. Two quick steps, then you can work: set up the code app, and choose your own ' + word + '.' : (forced ? 'You signed in with a temporary ' + word + '. Choose your own now. You cannot use the Command Center until you do.' : 'Enter your current password and a code from the authenticator app.') }), steps,
       setup ? h('div', { class: 'pwkeybox' }, h('small', { text: 'Your setup key' }), keyBox, h('button', { class: 'btn secondary', type: 'button', text: 'Copy key', onclick: function () { var t = keyBox.getAttribute('data-key') || ''; if (t && navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Key copied.', 'ok'); }, function () {}); } })) : null,
       h('label', { for: 'pw-code', text: setup ? 'Current 6-digit code shown in the app' : 'Code from the authenticator app' }), code,
-      h('label', { for: 'pw-cur', text: setup ? 'Temporary password you were given' : 'Current ' + word }), cur, h('label', { for: 'pw-new', text: pin ? 'Your new PIN (at least 6 numbers)' : 'Your new password (at least 12 characters)' }), n1, h('label', { for: 'pw-new2', text: 'Repeat the new ' + word }), n2,
+      h('label', { for: 'pw-cur', text: setup ? 'Temporary ' + word + ' you were given' : 'Current ' + word }), cur, h('label', { for: 'pw-new', text: pin ? 'Your new PIN (at least 6 numbers)' : 'Your new password (at least 12 characters)' }), n1, h('label', { for: 'pw-new2', text: 'Repeat the new ' + word }), n2,
       msg, h('div', { class: 'ivsubmit' }, btn,
         forced ? h('button', { class: 'btn secondary', type: 'button', text: 'Sign out', onclick: function () { api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } }) : h('button', { class: 'btn secondary', type: 'button', text: 'Cancel', onclick: function () { state.changingPassword = false; render(); } }))];
     if (setup) api('GET', '/ui/api/totp-setup').then(function (r) { keyBox.setAttribute('data-key', r.secret); keyBox.textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); }).catch(function () { keyBox.textContent = 'The key could not be loaded. Reload the page.'; });
