@@ -1905,7 +1905,7 @@
         api('GET', '/ui/api/booking/' + b.id + '/documents/' + encodeURIComponent(d.id)).then(function (f) {
           var bin = atob(f.data_base64); var arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
           var u = URL.createObjectURL(new Blob([arr], { type: f.mime })); urls.push(u); body.textContent = '';
-          body.appendChild(f.mime === 'application/pdf' ? h('iframe', { class: 'docframe', src: u, title: d.label }) : h('img', { class: 'docimg', src: u, alt: d.label }));
+          body.appendChild(f.mime === 'application/pdf' ? (limited() || window.matchMedia('(max-width: 999px), (pointer: coarse)').matches ? pdfPages(arr, d.label, '') : h('iframe', { class: 'docframe', src: u, title: d.label })) : h('img', { class: 'docimg', src: u, alt: d.label }));
           var ext = ({ 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' })[f.mime] || 'bin';
           if (!limited()) body.appendChild(h('div', { class: 'docactions' }, h('button', { class: 'btn secondary', type: 'button', text: 'Download', onclick: function (e) {
             var btn = e.target; btn.disabled = true;
@@ -2419,6 +2419,39 @@
     wrap.appendChild(h('button', { class: 'btn secondary', type: 'button', text: 'Refresh list', onclick: function () { ivLoad(); } }));
     return wrap;
   }
+  // Phones cannot show a PDF inside a page, so its pages are drawn here (free viewer "pdf.js", kept in /pdfjs). Nothing is downloaded to the device.
+  var pdfLib = null;
+  function pdfAsset(p) { return new URL('pdfjs/' + p, document.baseURI).href; }
+  function pdfPages(bytes, title, stamp) {
+    var box = h('div', { class: 'pdfpages', role: 'document', 'aria-label': title }, h('p', { class: 'note', text: 'Opening the pages...' }));
+    if (!pdfLib) pdfLib = import(pdfAsset('pdf.min.mjs')).then(function (lib) { lib.GlobalWorkerOptions.workerSrc = pdfAsset('pdf.worker.min.mjs'); return lib; });
+    pdfLib.then(function (lib) {
+      return lib.getDocument({ data: bytes, useWasm: false, useSystemFonts: false, wasmUrl: pdfAsset('wasm/'), cMapUrl: pdfAsset('cmaps/'), cMapPacked: true, standardFontDataUrl: pdfAsset('standard_fonts/') }).promise;
+    }).then(function (doc) {
+      var total = Math.min(doc.numPages, 40);
+      box.textContent = '';
+      box.appendChild(h('p', { class: 'note', text: total + (total === 1 ? ' page' : ' pages') + '. Tap a page to make it bigger or smaller.' }));
+      function draw(n) {
+        if (n > total) return null;
+        return doc.getPage(n).then(function (pg) {
+          var vp = pg.getViewport({ scale: 1 }); vp = pg.getViewport({ scale: 1400 / vp.width });
+          var cv = h('canvas', { class: 'pdfpage', onclick: function () { box.classList.toggle('big'); } });
+          cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+          box.appendChild(cv);
+          return pg.render({ canvas: cv, viewport: vp }).promise.then(function () {
+            if (stamp) {   // the viewer's name and the time on every page, so a screenshot shows who took it
+              var c = cv.getContext('2d'); c.save(); c.globalAlpha = 0.14; c.fillStyle = '#000'; c.font = 'bold 40px sans-serif'; c.textAlign = 'center';
+              for (var y = 220; y < cv.height; y += 460) { c.save(); c.translate(cv.width / 2, y); c.rotate(-0.4); c.fillText(stamp, 0, 0); c.restore(); }
+              c.restore();
+            }
+            return draw(n + 1);
+          });
+        });
+      }
+      return draw(1);
+    }).catch(function () { box.textContent = ''; box.appendChild(h('p', { class: 'err', text: 'This document could not be opened. Refresh the page and try again.' })); });
+    return box;
+  }
   function ivForm(id) { if (!iv.forms[id]) iv.forms[id] = { grades: {}, touched: {}, note: '', fb: '' }; return iv.forms[id]; }
   function ivOpen(id) {
     iv.id = id; iv.draftSavedAt = null; iv.detail = null; iv.detailErr = ''; iv.docs = null; iv.docsErr = ''; ivCloseView(); iv.msg = ''; iv.blocked = null; iv.dirty = false; ivKeepAlive(true); ivWatch(true); ivRender();
@@ -2434,7 +2467,9 @@
     api('GET', '/ui/api/booking/' + id + '/documents/' + encodeURIComponent(d.id)).then(function (f) {
       if (iv.id !== id || !iv.view || iv.view.id !== d.id) return;
       var bin = atob(f.data_base64); var arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      var u = URL.createObjectURL(new Blob([arr], { type: f.mime })); iv.urls.push(u); iv.view = { id: d.id, label: d.label, url: u, mime: f.mime }; ivRender();
+      var u = URL.createObjectURL(new Blob([arr], { type: f.mime })); iv.urls.push(u); iv.view = { id: d.id, label: d.label, url: u, mime: f.mime };
+      if (f.mime === 'application/pdf') iv.view.pages = pdfPages(arr, d.label, (state.user.display_name || 'Interviewer') + ' - ' + localDate(new Date().toISOString()) + ' ' + fmt12(new Date().toISOString()));
+      ivRender();
     }).catch(function () { if (iv.view && iv.view.id === d.id) { iv.view = { id: d.id, label: d.label, err: true }; ivRender(); } });
   }
   function ivWorkspace() {
@@ -2468,10 +2503,11 @@
     if (!iv.view) page.appendChild(h('p', { class: 'note', text: 'Press View on a document. It opens here, view only: no download.' }));
     else if (iv.view.loading) page.appendChild(h('p', { class: 'note', text: 'Opening...' }));
     else if (iv.view.err) page.appendChild(h('p', { class: 'err', text: 'This document could not be opened.' }));
-    else { page.appendChild(iv.view.mime === 'application/pdf' ? h('iframe', { class: 'ivframe', src: iv.view.url, title: iv.view.label }) : h('img', { class: 'ivimg', src: iv.view.url, alt: iv.view.label })); }
+    else { page.appendChild(iv.view.mime === 'application/pdf' ? iv.view.pages : h('img', { class: 'ivimg', src: iv.view.url, alt: iv.view.label })); }
     var stamp = (state.user.display_name || 'Interviewer') + ' - ' + localDate(new Date().toISOString()) + ' ' + fmt12(new Date().toISOString());
     page.appendChild(h('div', { class: 'ivwm', 'aria-hidden': 'true', text: stamp }));
     pane.appendChild(page);
+    if (iv.view) { var v = iv.view; page.addEventListener('scroll', function () { v.top = page.scrollTop; }); if (v.top) setTimeout(function () { page.scrollTop = v.top; }, 0); }
     wrap.appendChild(h('div', { class: 'card ivsplit' }, list, pane));
     wrap.appendChild(ivScoreCard(b));
     if (iv.view && window.matchMedia('(min-width: 1000px)').matches) {
