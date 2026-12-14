@@ -2863,6 +2863,47 @@
       h('button', { class: 'btn', type: 'button', id: 'hold-done', text: 'Done: video CV requested', onclick: function () { api('POST', '/ui/api/booking/' + b.id + '/hold-followup', {}).then(function () { return api('GET', '/ui/api/booking/' + b.id + '/interviewer-score'); }).then(function (rr) { dr.ivScore = rr; softRender(); }).catch(function (e) { msg.textContent = (e && e.message) || 'This could not be saved.'; }); } })));
     box.appendChild(msg); return box;
   }
+  // owner, 14 Dec: below the pass mark (75) a video CV review is needed. The company's advisor or counselor is told in their portal; nothing goes to the client;
+  // Aira records that the video CV came in and scores again; the Super Admin confirms the final result.
+  var VIDEO_CHECKS = [['speaking', 'Speaks clearly'], ['presentation', 'Presentation and appearance'], ['confidence', 'Confidence'], ['experience', 'Explains experience for the job']];
+  function videoBox(b, dr) {
+    var r = dr.ivScore || {}; var v = r.video; if (!v || !r.score) return null;
+    var adv = b.company === 'RGAB' ? 'counselor' : 'advisor'; var d = b.details || {}; var crit = r.criteria || []; var max = crit.reduce(function (a, c) { return a + c.max; }, 0);
+    var box = h('div', { class: 'holdbox videobox' }, h('h4', { text: v.approved_at ? 'Video CV review: finished' : 'Below the pass mark: video CV review' }));
+    var msg = h('p', { class: 'err', role: 'alert' });
+    var reload = function () { return api('GET', '/ui/api/booking/' + b.id + '/interviewer-score').then(function (rr) { dr.ivScore = rr; dr.videoDraft = null; dr.ivApplied = false; delete gradeMemo[b.id]; applyIvPrefill(dr); softRender(); }); };
+    var send = function (path, body, btn) { if (btn) btn.disabled = true; msg.textContent = ''; return api('POST', '/ui/api/booking/' + b.id + '/video/' + path, body).then(reload).catch(function (e) { if (btn) btn.disabled = false; msg.textContent = (e && e.message) || 'This could not be saved.'; }); };
+    if (v.approved_at) { box.appendChild(h('p', { text: (v.outcome === 'no_video' ? 'Closed without a video CV' : 'Reassessed') + ' and confirmed by ' + v.approved_name + ' on ' + localDate(v.approved_at) + '. Score ' + v.first_total + ' before, ' + v.final_total + ' now: ' + ivResultWord(v.final_total, max) + '.' })); return box; }
+    box.appendChild(h('p', { class: 'note', text: 'Nothing goes to the client until the Super Admin confirms the final result.' }));
+    var text = 'The interview result of ' + (d.client_name || 'your client') + (d.job_position ? ' (' + d.job_position + ')' : '') + ' did not reach the pass mark. Please ask the client for a video CV and send it to the leads group for further checking. Do not tell the client a result yet.';
+    box.appendChild(h('div', { class: 'vstep' }, h('strong', { text: '1. Tell the ' + adv + (d.advisor_name ? ', ' + d.advisor_name : '') }), h('p', { class: 'note', text: v.notified_at ? 'A notice was sent to their portal on ' + localDate(v.notified_at) + ' ' + fmt12(v.notified_at) + '.' : 'Their portal cannot show this notice yet. Copy the message and send it to them yourself.' }),
+      h('button', { class: 'btn secondary', type: 'button', text: 'Copy message for the ' + adv, onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast('Copied. Paste it to the ' + adv + '.', 'ok'); }).catch(function () { msg.textContent = text; }); else msg.textContent = text; } })));
+    var s2 = h('div', { class: 'vstep' }, h('strong', { text: '2. Video CV received' }));
+    if (v.received_at) s2.appendChild(h('p', { class: 'note', text: 'Recorded by ' + v.received_name + ' on ' + localDate(v.received_at) + ' ' + fmt12(v.received_at) + ' (' + ({ client_upload: 'uploaded by the client', sent_to_team: 'sent to us', leads_group: 'received in the leads group' })[v.source] + ').' }));
+    else {
+      var src = h('select', { 'aria-label': 'How the video CV came in' }, h('option', { value: 'leads_group', text: 'Received in the leads group' }), h('option', { value: 'client_upload', text: 'Uploaded by the client' }), h('option', { value: 'sent_to_team', text: 'Sent to us' }));
+      s2.appendChild(h('div', { class: 'ivsubmit' }, src, h('button', { class: 'btn', type: 'button', id: 'video-received', text: 'Tick: video CV received', onclick: function () { send('received', { source: src.value }, this); } })));
+    }
+    box.appendChild(s2);
+    if (v.received_at) {
+      var s3 = h('div', { class: 'vstep' }, h('strong', { text: '3. Score again after watching the video' })); var draft = dr.videoDraft = dr.videoDraft || { grades: {}, checks: {} }; var grades = {}; var checks = {};
+      var tot = h('p', { class: 'ivtotal' });
+      var sum = function () { var t = 0; crit.forEach(function (c) { t += grades[c.id] || 0; }); tot.textContent = 'New total ' + t + ' / ' + max + ': ' + ivResultWord(t, max) + ' (first score ' + v.first_total + ')'; };
+      VIDEO_CHECKS.forEach(function (k) { var sel = h('select', { 'aria-label': k[1] }, h('option', { value: '', text: 'Choose' }), h('option', { value: 'good', text: 'Good' }), h('option', { value: 'fair', text: 'Fair' }), h('option', { value: 'weak', text: 'Weak' })); sel.value = draft.checks[k[0]] || (v.checks && v.checks[k[0]]) || ''; checks[k[0]] = sel.value; sel.addEventListener('change', function () { checks[k[0]] = draft.checks[k[0]] = sel.value; }); s3.appendChild(h('div', { class: 'ivcrit' }, h('span', { text: k[1] }), sel)); });
+      s3.appendChild(h('p', { class: 'note', text: 'Assessment scores (these are what go into the result):' }));
+      crit.forEach(function (c) { grades[c.id] = typeof draft.grades[c.id] === 'number' ? draft.grades[c.id] : r.score.grades[c.id]; var n = h('input', { type: 'number', min: '0', max: String(c.max), step: '1', value: String(grades[c.id]), 'aria-label': 'New score: ' + c.label }); n.addEventListener('input', function () { grades[c.id] = draft.grades[c.id] = Math.max(0, Math.min(c.max, Math.round(Number(n.value) || 0))); sum(); }); s3.appendChild(h('div', { class: 'ivcrit' }, h('span', { text: c.label + ' (0 to ' + c.max + ')' }), n)); });
+      sum(); s3.appendChild(tot);
+      if (v.rescored_at) s3.appendChild(h('p', { class: 'note', text: 'Scored again by ' + v.rescored_name + ': ' + v.rescored_total + '.' }));
+      s3.appendChild(h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', id: 'video-rescore', text: 'Save the new score', onclick: function () { if (VIDEO_CHECKS.some(function (k) { return !checks[k[0]]; })) { msg.textContent = 'Answer the four video CV checks.'; return; } send('rescore', { grades: grades, checks: checks }, this); } })));
+      box.appendChild(s3);
+    }
+    var owner = state.user && state.user.role === 'approver';
+    var s4 = h('div', { class: 'vstep' }, h('strong', { text: '4. Super Admin confirms the final result' }));
+    if (!owner) s4.appendChild(h('p', { class: 'note', text: v.rescored_at ? 'Waiting for the Super Admin.' : 'After the new score, the Super Admin confirms.' }));
+    else s4.appendChild(h('div', { class: 'ivsubmit' }, v.rescored_at ? h('button', { class: 'btn', type: 'button', id: 'video-approve', text: 'Confirm: ' + ivResultWord(v.rescored_total, max) + ' (' + v.rescored_total + ')', onclick: function () { send('approve', { outcome: 'reassessed' }, this); } }) : null,
+      h('button', { class: 'btn secondary', type: 'button', id: 'video-none', text: 'Close: no video CV, keep the score', onclick: function () { if (window.confirm('Keep the score as it is and close without a video CV?')) send('approve', { outcome: 'no_video' }, this); } })));
+    box.appendChild(s4); box.appendChild(msg); return box;
+  }
   function ivAiraCard(dr) {
     var r = dr.ivScore; if (!r || !r.score) return null; var s = r.score; var crit = r.criteria || []; var gs = staffSteps(dr.b, dr); var sent = !!s.sent_to_company || !!(dr.edit && !dr.edit.mine) || !!(gs && !gs.held); var max = crit.reduce(function (a, c) { return a + c.max; }, 0);
     var card = h('div', { class: 'card ivaira' }, h('div', { class: 'ivaira-head' }, h('h3', { text: "Interviewer's score" }), chip(sent ? 'Sent to the company' : (s.version > 1 ? 'Edited - waiting for you' : 'Waiting for you'), sent ? 'ok' : 'warn')),
@@ -2882,7 +2923,7 @@
       note.addEventListener('input', keep); fb.addEventListener('input', keep); crit.forEach(function (c) { inputs[c.id].addEventListener('change', keep); });
       card.appendChild(h('div', { class: 'ivsubmit' }, h('button', { class: 'btn secondary', type: 'button', id: 'comments-draft', text: 'Save draft', onclick: function () { keep(); flushBoxes(); } }), dmsg));
     }
-    var hb = holdBox(dr.b, dr, ivResultWord(s.total, max)); if (hb) card.appendChild(hb);
+    var hb = videoBox(dr.b, dr) || holdBox(dr.b, dr, ivResultWord(s.total, max)); if (hb) card.appendChild(hb);
     if (sent && !others) {
       var why2 = h('input', { type: 'text', maxlength: '200', placeholder: 'Reason for the change (optional, recorded)', 'aria-label': 'Reason for the comment change' }); var msg2 = h('p', { class: 'err', role: 'alert' });
       card.appendChild(h('p', { class: 'note', text: 'The scores are locked because they were sent. You can still correct the two comments here. This changes the Command Center copy only, not the text already sent to the company.' }));
@@ -2927,7 +2968,7 @@
     var asks = Array.isArray(state.tabData.takeovers) ? state.tabData.takeovers : [];
     asks.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - ' + r.by + ' asks to take over: ' + r.reason })), ivAdvisor(r), chip('Take-over', 'warn'), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
     var holds = Array.isArray(state.tabData.holds) ? state.tabData.holds : [];
-    holds.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - On Hold (' + r.total + '): tell the advisor and ask for a video CV' })), ivAdvisor(r), chip('Video CV', 'warn'), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
+    holds.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - Below pass mark (' + r.total + '): ' + (r.stage === 'confirm' ? 'waiting for the Super Admin to confirm' : r.stage === 'rescore' ? 'video CV is in, score again' : 'waiting for the video CV' + (r.notified ? '' : ' - tell the ' + (r.company === 'RGAB' ? 'counselor' : 'advisor') + ' yourself')) })), ivAdvisor(r), chip(r.stage === 'confirm' ? 'Confirm' : r.stage === 'rescore' ? 'Score again' : 'Video CV', 'warn'), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
     if (!rows.length && !asks.length && !holds.length) card.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
     rows.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' })), ivAdvisor(r), chip('Total ' + r.total, ''), r.edited ? chip('Edited', 'warn') : null, r.unseen ? chip('New', 'warn') : null, h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
     return card;
