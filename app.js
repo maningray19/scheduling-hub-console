@@ -3071,63 +3071,122 @@
       d && d.can_time_out ? h('button', { class: 'btn', type: 'button', id: 'att-out', text: 'Time Out', disabled: !!box.busy, onclick: function () { attPress('time_out'); } }) : null, again);
   }
   // owner, 14 Dec: the facilitator's daily RGOS lists. RGOS holds the records and decides; nothing is stored here.
-  function workState() { return state.work || (state.work = { view: 'upcoming', queue: null, mv: null, error: '', form: null, said: '' }); }
+  var WORK_PARTS = [['queue', 'Interview queue'], ['verification', 'Manual verification'], ['access', 'Portal access'], ['completed', 'Completed'], ['tasks', 'Follow-ups'], ['batch', 'Advisor confirmations']];
+  function workState() { return state.work || (state.work = { part: 'queue', view: 'upcoming', day: 'today', from: '', to: '', rows: {}, error: '', form: null, said: '', skipped: [] }); }
   function workAsk(body) { return api('POST', '/ui/api/company/work', body); }
+  function workKey() { var w = workState(); return w.part + ':' + (w.part === 'queue' ? w.view : w.part === 'batch' ? w.day : w.part === 'completed' ? w.from + '/' + w.to : ''); }
   function workLoad() {
-    var w = workState(); w.error = ''; var view = w.view;
-    var fail = function (e) { w.error = (e && e.message) || 'RGOS did not answer. Press Refresh.'; };
-    return Promise.all([
-      workAsk({ op: 'queue', view: view }).then(function (r) { if (w.view !== view) return; if (r.ok) w.queue = r.rows; else fail(r); }).catch(fail),
-      workAsk({ op: 'verification' }).then(function (r) { if (r.ok) w.mv = r.rows; else fail(r); }).catch(fail)
-    ]).then(function () { if (state.tab === 'work' && !state.drawer) renderMain(); });
+    var w = workState(); w.error = ''; var key = workKey(); var q = { op: w.part };
+    if (w.part === 'queue') q.view = w.view;
+    if (w.part === 'batch') q.day = w.day;
+    if (w.part === 'completed') { if (w.from) q.from = w.from; if (w.to) q.to = w.to; }
+    var fail = function (e) { if (key === workKey()) w.error = (e && e.message) || 'RGOS did not answer. Press Refresh.'; };
+    return workAsk(q).then(function (r) { if (r.ok) w.rows[key] = r.rows || []; else fail(r); }).catch(fail).then(function () { if (state.tab === 'work' && !state.drawer) renderMain(); });
   }
-  function workForm(key, title, hint, buttons) {
+  function workGo() { var w = workState(); w.form = null; w.said = ''; w.skipped = []; w.error = ''; renderMain(); workLoad(); }
+  // send a change to RGOS once; the answer is shown in RGOS's own words
+  function workDo(body, after) {
+    var w = workState(); var f = w.form; f.busy = true; f.error = ''; renderMain();
+    workAsk(body).then(function (r) {
+      if (!r.ok) { f.busy = false; f.error = r.message || 'RGOS did not accept this.'; renderMain(); return; }
+      w.form = null; w.said = r.message || 'Saved in RGOS.'; if (after) after(r); renderMain(); workLoad();
+    }).catch(function (e) { f.busy = false; f.error = (e && e.message) || 'This could not be saved. Refresh before pressing again.'; renderMain(); });
+  }
+  function workForm(title, hint, buttons, days) {
     var w = workState(); var f = w.form;
     var ta = h('textarea', { rows: 2, maxlength: 500, 'aria-label': hint, placeholder: hint }); ta.value = f.text || ''; ta.addEventListener('input', function () { f.text = ta.value; });
+    var num = null; if (days) { num = h('input', { type: 'number', min: 1, max: 30, id: 'work-days', 'aria-label': 'Number of days (1 to 30)' }); num.value = f.days || days; num.addEventListener('input', function () { f.days = num.value; }); }
     var msg = h('p', { class: 'err', role: 'alert', text: f.error || '' });
-    return h('div', { class: 'vstep', 'data-form': key }, h('strong', { text: title }), ta, h('div', { class: 'ivsubmit' }, buttons.map(function (b) {
+    return h('div', { class: 'vstep' }, h('strong', { text: title }), num ? h('label', null, 'Days ', num) : null, ta, h('div', { class: 'ivsubmit' }, buttons.map(function (b) {
       return h('button', { class: 'btn' + (b.quiet ? ' secondary' : ''), type: 'button', id: b.id, text: b.label, disabled: !!f.busy, onclick: function () {
         var t = (ta.value || '').trim(); if (t.length < 5) { msg.textContent = 'Write at least a few words first.'; return; }
-        f.busy = true; f.error = ''; renderMain();
-        workAsk(b.body(t)).then(function (r) { if (!r.ok) { f.busy = false; f.error = r.message || 'RGOS did not accept this.'; renderMain(); return; } w.form = null; w.said = r.message || 'Saved in RGOS.'; renderMain(); workLoad(); })
-          .catch(function (e) { f.busy = false; f.error = (e && e.message) || 'This could not be saved. Refresh before pressing again.'; renderMain(); });
+        var n = num ? Number(num.value) : null; if (num && !(n >= 1 && n <= 30 && n === Math.floor(n))) { msg.textContent = 'Choose 1 to 30 days.'; return; }
+        workDo(b.body(t, n));
       } });
     }), h('button', { class: 'btn secondary', type: 'button', text: 'Back', onclick: function () { w.form = null; renderMain(); } })), msg);
   }
-  function workTab() {
-    var w = workState();
-    function open(key) { return function () { w.form = { key: key, text: '' }; w.said = ''; renderMain(); }; }
-    var views = h('div', { class: 'ivsubmit' }, [['upcoming', 'Upcoming'], ['pending', 'Pending']].map(function (v) { return h('button', { class: 'btn' + (w.view === v[0] ? '' : ' secondary'), type: 'button', id: 'work-' + v[0], 'aria-pressed': String(w.view === v[0]), text: v[1], onclick: function () { w.view = v[0]; w.queue = null; w.form = null; renderMain(); workLoad(); } }); }),
-      h('button', { class: 'btn secondary', type: 'button', text: 'Refresh', onclick: function () { w.said = ''; workLoad(); } }));
-    var q = h('div', { class: 'card ivlist', id: 'work-queue' }, h('h2', { text: 'Interview queue' + (w.queue ? ' (' + w.queue.length + ')' : '') }), views);
-    if (!w.queue) q.appendChild(h('p', { class: 'note', text: w.error ? '' : 'Loading...' }));
-    else if (!w.queue.length) q.appendChild(h('p', { class: 'note', text: 'Nothing here.' }));
-    else w.queue.forEach(function (r, i) {
-      var key = 'q:' + (r.core_booking_id || i); var acts = r.can_act && r.core_booking_id;
-      q.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: (r.date_text || '-') + ' ' + (r.time_text || '') }),
-        h('span', { class: 'ivwho' }, h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: [r.position, r.country, r.program, r.advisor_name].filter(Boolean).map(function (x, n) { return (n ? ', ' : ' - ') + x; }).join('') })),
-        chip(r.facilitator_status || r.status || '-', ''), r.kind === 'request' ? chip('Request', 'warn') : null,
-        acts ? h('button', { class: 'btn secondary', type: 'button', 'data-act': 'return', text: 'Return to advisor', onclick: open(key + ':return') }) : null,
-        acts ? h('button', { class: 'btn secondary', type: 'button', 'data-act': 'cancel', text: 'Cancel', onclick: open(key + ':cancel') }) : null));
-      ['return', 'cancel'].forEach(function (a) {
-        if (!w.form || w.form.key !== key + ':' + a) return;
-        q.appendChild(workForm(key, a === 'cancel' ? 'Cancel this interview for ' + (r.client_name || 'the client') + '?' : 'Return ' + (r.client_name || 'the client') + ' to the advisor?', 'Write the reason',
-          [{ id: 'work-do', label: a === 'cancel' ? 'Yes, cancel this interview' : 'Return to advisor', body: function (t) { return { op: 'queue_action', core_booking_id: r.core_booking_id, action: a, reason: t }; } }]));
+  function workOpen(key) { return function () { var w = workState(); w.form = { key: key, text: '' }; w.said = ''; renderMain(); }; }
+  function workRow(when, name, bits, chips, buttons) {
+    return h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: when || '-' }),
+      h('span', { class: 'ivwho' }, h('strong', { text: name || 'Client' }), h('span', { class: 'note', text: bits.filter(Boolean).map(function (x, n) { return (n ? ', ' : ' - ') + x; }).join('') })), chips, buttons);
+  }
+  function workChoice(list, value, pick, prefix) {
+    return list.map(function (v) { return h('button', { class: 'btn' + (value === v[0] ? '' : ' secondary'), type: 'button', id: prefix + v[0], 'aria-pressed': String(value === v[0]), text: v[1], onclick: function () { pick(v[0]); workGo(); } }); });
+  }
+  var WORK_DRAW = {
+    queue: function (card, rows, w) {
+      rows.forEach(function (r, i) {
+        var key = 'q:' + (r.core_booking_id || i); var acts = r.can_act && r.core_booking_id; var who = r.client_name || 'the client';
+        card.appendChild(workRow((r.date_text || '-') + ' ' + (r.time_text || ''), r.client_name, [r.position, r.country, r.program, r.advisor_name],
+          [chip(r.facilitator_status || r.status || '-', ''), r.kind === 'request' ? chip('Request', 'warn') : null],
+          acts ? [h('button', { class: 'btn secondary', type: 'button', 'data-act': 'return', text: 'Return to advisor', onclick: workOpen(key + ':return') }), h('button', { class: 'btn secondary', type: 'button', 'data-act': 'cancel', text: 'Cancel', onclick: workOpen(key + ':cancel') })] : null));
+        ['return', 'cancel'].forEach(function (a) {
+          if (!w.form || w.form.key !== key + ':' + a) return;
+          card.appendChild(workForm(a === 'cancel' ? 'Cancel this interview for ' + who + '?' : 'Return ' + who + ' to the advisor?', 'Write the reason',
+            [{ id: 'work-do', label: a === 'cancel' ? 'Yes, cancel this interview' : 'Return to advisor', body: function (t) { return { op: 'queue_action', core_booking_id: r.core_booking_id, action: a, reason: t }; } }]));
+        });
       });
-    });
-    var mv = h('div', { class: 'card ivlist', id: 'work-mv' }, h('h2', { text: 'Manual verification' }), h('p', { class: 'note', text: 'An answer cannot be changed after you save it.' }));
-    if (!w.mv) mv.appendChild(h('p', { class: 'note', text: w.error ? '' : 'Loading...' }));
-    else if (!w.mv.length) mv.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
-    else w.mv.slice().sort(function (a, b) { return (a.outcome ? 1 : 0) - (b.outcome ? 1 : 0); }).forEach(function (r) {
-      var key = 'm:' + r.id;
-      mv.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: r.interview_at || '-' }),
-        h('span', { class: 'ivwho' }, h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - ' + [r.reason, r.advisor_name].filter(Boolean).join(', ') + (r.outcome && r.note ? '. Note: ' + r.note : '') })),
-        r.outcome ? chip(r.outcome === 'verified' ? 'Verified' : 'Not verified', r.outcome === 'verified' ? '' : 'warn') : h('button', { class: 'btn secondary', type: 'button', 'data-act': 'decide', text: 'Answer', onclick: open(key) })));
-      if (!r.outcome && w.form && w.form.key === key) mv.appendChild(workForm(key, 'Your answer for ' + (r.client_name || 'the client'), 'Write what you checked', [
-        { id: 'work-yes', label: 'Verified', body: function (t) { return { op: 'verification_decide', id: r.id, outcome: 'verified', note: t }; } },
-        { id: 'work-no', label: 'Not verified', quiet: true, body: function (t) { return { op: 'verification_decide', id: r.id, outcome: 'not_verified', note: t }; } }]));
-    });
-    return h('div', null, w.error ? h('p', { class: 'err', role: 'alert', text: w.error }) : null, w.said ? h('p', { class: 'note ok', role: 'status', text: w.said }) : null, q, mv);
+    },
+    verification: function (card, rows, w) {
+      card.appendChild(h('p', { class: 'note', text: 'An answer cannot be changed after you save it.' }));
+      rows.slice().sort(function (a, b) { return (a.outcome ? 1 : 0) - (b.outcome ? 1 : 0); }).forEach(function (r) {
+        var key = 'm:' + r.id;
+        card.appendChild(workRow(r.interview_at, r.client_name, [r.reason, r.advisor_name, r.outcome && r.note ? 'note: ' + r.note : null], r.outcome ? chip(r.outcome === 'verified' ? 'Verified' : 'Not verified', r.outcome === 'verified' ? '' : 'warn') : null,
+          r.outcome ? null : h('button', { class: 'btn secondary', type: 'button', 'data-act': 'decide', text: 'Answer', onclick: workOpen(key) })));
+        if (!r.outcome && w.form && w.form.key === key) card.appendChild(workForm('Your answer for ' + (r.client_name || 'the client'), 'Write what you checked', [
+          { id: 'work-yes', label: 'Verified', body: function (t) { return { op: 'verification_decide', id: r.id, outcome: 'verified', note: t }; } },
+          { id: 'work-no', label: 'Not verified', quiet: true, body: function (t) { return { op: 'verification_decide', id: r.id, outcome: 'not_verified', note: t }; } }]));
+      });
+    },
+    access: function (card, rows, w) {
+      card.appendChild(h('p', { class: 'note', text: 'Approving can send the client an invitation. No code is shown here.' }));
+      rows.forEach(function (r) {
+        var key = 'a:' + r.id; var ext = r.kind === 'extend'; var who = r.client_name || 'the client';
+        card.appendChild(workRow(r.requested_text, r.client_name, [r.case_ref, r.reason, r.advisor_name || r.requested_by, r.deadline_text ? 'deadline ' + r.deadline_text : null],
+          [chip(ext ? 'More days' + (r.days ? ' (' + r.days + ')' : '') : r.kind === 'reissue' ? 'New access' : r.kind || 'Request', ''), r.period_ended ? chip('Period ended', 'warn') : null],
+          h('button', { class: 'btn secondary', type: 'button', 'data-act': 'access', text: 'Decide', onclick: workOpen(key) })));
+        if (w.form && w.form.key === key) card.appendChild(workForm('Approve or refuse portal access for ' + who + '?', 'Write your note', [
+          { id: 'work-approve', label: 'Approve (the client may get an invitation)', body: function (t, n) { var b = { op: 'access_decide', id: r.id, decision: 'approve', note: t }; if (ext) b.days = n; return b; } },
+          { id: 'work-deny', label: 'Refuse', quiet: true, body: function (t) { return { op: 'access_decide', id: r.id, decision: 'deny', note: t }; } }], ext ? (Number(r.days) >= 1 && Number(r.days) <= 30 ? r.days : 7) : null));
+      });
+    },
+    completed: function (card, rows) {
+      rows.forEach(function (r) {
+        card.appendChild(workRow((r.date_text || '-') + ' ' + (r.time_text || ''), r.client_name, [r.position, r.country, r.program, r.advisor_name, r.email_sent_text ? 'e-mail ' + r.email_sent_text : null],
+          [r.score ? chip('Score ' + r.score, '') : null, chip(r.verdict || r.result || r.facilitator_status || r.status || '-', ''), chip(r.released ? 'Released' : 'Not released', r.released ? '' : 'warn'), r.email_status ? chip(r.email_status, '') : null], null));
+      });
+    },
+    tasks: function (card, rows) {
+      card.appendChild(h('p', { class: 'note', text: 'For your information. Nothing to press here.' }));
+      rows.forEach(function (r) {
+        card.appendChild(workRow(r.due_text, r.client_name, [r.reason, r.next_action ? 'next: ' + r.next_action : null], [chip(r.type || 'Task', ''), r.status ? chip(r.status, '') : null, r.priority ? chip(r.priority, '') : null, r.overdue ? chip('Overdue', 'warn') : null], null));
+      });
+    },
+    batch: function (card, rows, w) {
+      card.appendChild(h('p', { class: 'note', text: 'Check the list first. Nothing is sent until you press the button under it and confirm. The advisors are notified.' }));
+      rows.forEach(function (r) {
+        card.appendChild(workRow(r.country, r.client_name, [r.job, r.advisor_name, r.problem], [chip(r.attended ? 'Attended' : 'Not attended', r.attended ? '' : 'warn'), r.already_sent ? chip('Already sent', '') : null, r.confirmation_status ? chip(r.confirmation_status, '') : null, r.problem ? chip('Problem', 'warn') : null], null));
+      });
+      (w.skipped || []).forEach(function (s) { card.appendChild(h('p', { class: 'err', text: 'Skipped: ' + (s.client_name || 'Client') + ' - ' + (s.message || '') })); });
+      if (w.form && w.form.key === 'batch') {
+        card.appendChild(h('div', { class: 'vstep' }, h('strong', { text: 'Send ' + w.day + "'s list to the advisors now?" }), h('div', { class: 'ivsubmit' },
+          h('button', { class: 'btn', type: 'button', id: 'work-send-yes', text: 'Yes, send', disabled: !!w.form.busy, onclick: function () {
+            workDo({ op: 'batch_send', day: w.day }, function (r) { w.said = 'Sent ' + (r.label || w.day) + ': ' + r.requested + ' requested, ' + r.already_waiting + ' already waiting, ' + r.already_confirmed + ' already confirmed, ' + r.not_attended + ' not attended.'; w.skipped = r.skipped || []; });
+          } }), h('button', { class: 'btn secondary', type: 'button', text: 'Back', onclick: function () { w.form = null; renderMain(); } })), h('p', { class: 'err', role: 'alert', text: w.form.error || '' })));
+      } else if (rows.length) card.appendChild(h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', id: 'work-send', text: 'Send to advisors for confirmation', onclick: workOpen('batch') })));
+    }
+  };
+  function workTab() {
+    var w = workState(); var rows = w.rows[workKey()]; var title = WORK_PARTS.filter(function (p) { return p[0] === w.part; })[0][1];
+    var parts = h('div', { class: 'ivsubmit', id: 'work-parts' }, workChoice(WORK_PARTS, w.part, function (v) { w.part = v; }, 'work-part-'));
+    var tools = w.part === 'queue' ? workChoice([['upcoming', 'Upcoming'], ['pending', 'Pending']], w.view, function (v) { w.view = v; }, 'work-')
+      : w.part === 'batch' ? workChoice([['today', 'Today'], ['tomorrow', 'Tomorrow']], w.day, function (v) { w.day = v; }, 'work-')
+      : w.part === 'completed' ? [['from', 'From'], ['to', 'To']].map(function (d) { var i = h('input', { type: 'date', id: 'work-' + d[0], 'aria-label': d[1] }); i.value = w[d[0]]; i.addEventListener('change', function () { w[d[0]] = i.value; workGo(); }); return h('label', null, d[1] + ' ', i); }) : [];
+    var card = h('div', { class: 'card ivlist', id: 'work-card' }, h('h2', { text: title + (rows ? ' (' + rows.length + ')' : '') }),
+      h('div', { class: 'ivsubmit' }, tools, h('button', { class: 'btn secondary', type: 'button', text: 'Refresh', onclick: function () { w.said = ''; workLoad(); } })));
+    if (!rows) card.appendChild(h('p', { class: 'note', text: w.error ? '' : 'Loading...' }));
+    else { if (!rows.length) card.appendChild(h('p', { class: 'note', text: 'Nothing here.' })); WORK_DRAW[w.part](card, rows, w); }
+    return h('div', null, parts, w.error ? h('p', { class: 'err', role: 'alert', text: w.error }) : null, w.said ? h('p', { class: 'note ok', role: 'status', text: w.said }) : null, card);
   }
   function renderMain() {
     var m = document.getElementById('main'); if (!m) return;
@@ -3150,7 +3209,7 @@
     if (state.user.must_change_password || state.user.needs_totp_setup || state.changingPassword) { root.appendChild(passwordView(!!(state.user.must_change_password || state.user.needs_totp_setup))); return; }
     root.appendChild(mainShell()); renderMain();
   }
-  function snap() { return JSON.stringify([state.items, state.work && [state.work.queue, state.work.mv, state.work.error], state.wide, state.tabData.results, (state.tabData.resItems || {}).items, state.tabData.resItems && state.tabData.resItems.freshness ? Math.floor(Date.parse(state.tabData.resItems.freshness.checked_at) / 60000) : 0, state.tabData.incidents, state.tabData.audit, state.tabData.report, state.notices, state.tabData.noticesAll, state.tabData.list_confirmations, state.tabData.list_offers]); }
+  function snap() { return JSON.stringify([state.items, state.work && [state.work.rows, state.work.error], state.wide, state.tabData.results, (state.tabData.resItems || {}).items, state.tabData.resItems && state.tabData.resItems.freshness ? Math.floor(Date.parse(state.tabData.resItems.freshness.checked_at) / 60000) : 0, state.tabData.incidents, state.tabData.audit, state.tabData.report, state.notices, state.tabData.noticesAll, state.tabData.list_confirmations, state.tabData.list_offers]); }
   var refreshGeneration = 0;
   function refreshTab(quiet) {
     var generation = quiet ? refreshGeneration : ++refreshGeneration;
