@@ -31,7 +31,7 @@
   }
   function toastFor(method, path) {
     if (method === 'GET' || /\/ui\/api\/(login|logout)$/.test(path) || /\/notifications\/[0-9]+\/read$/.test(path) || /\/operational-issues\/[a-f0-9-]{36}\/read$/.test(path)) return null;
-    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/(score|draft)$/.test(path) || /\/interviewer-score\/edit$/.test(path)) return null;   // these show their own message
+    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/(score|draft)$/.test(path) || /\/interviewer-score\/edit$/.test(path) || /\/ui\/api\/(company\/work|attendance)$/.test(path)) return null;   // these show their own message
     if (/\/release/.test(path)) return 'Result released';
     if (/\/action$/.test(path)) return 'Interview updated';
     if (/controls\/freeze/.test(path)) return 'Emergency freeze is ON';
@@ -2097,7 +2097,7 @@
     if (window.PIC_ENV !== 'live') fetch((window.PIC_API_BASE || '') + '/ui/api/login-mode', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && m.demo === true && method === 'local') { totp.required = false; totp.parentNode.hidden = true; totp.parentNode.style.display = 'none'; form.insertBefore(h('p', { class: 'note', id: 'demo-note', text: 'DEMO environment: sign in with the demo login name and password only. No code is asked for here.' }), form.querySelector('.field')); } }).catch(function () {});   // the real service never says demo
     return form;
   }
-  var TABS = [['calendar', 'Calendar'], ['queues', 'Queues'], ['confirmations', 'Confirmations'], ['offers', 'Offers'], ['results', 'Results sent'], ['interviews', 'Interview report'], ['scores', 'Interviewer scores'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['acceptance', 'Not accepted'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
+  var TABS = [['calendar', 'Calendar'], ['queues', 'Queues'], ['work', 'RGOS work'], ['confirmations', 'Confirmations'], ['offers', 'Offers'], ['results', 'Results sent'], ['interviews', 'Interview report'], ['scores', 'Interviewer scores'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['acceptance', 'Not accepted'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
   function tourSeen() { try { return window.localStorage.getItem('pic_tour_done') === '1'; } catch (e) { return true; } }
   // One visible-tab long poll. A revision invalidates data, but never replaces an open form or card.
   var live = { run: 0, timer: null, controller: null, revision: '', fingerprint: '', items: [], unread: 0, failures: 0, dirty: false, drawerPending: false, status: 'Connecting', unsupported: false };
@@ -3033,7 +3033,7 @@
   }
   function mainShell() {
     var u = state.user; var frozen = state.controls && (state.controls.bookings_enabled === false || state.controls.releases_enabled === false);
-    var tabs = limited() ? [] : TABS.filter(function (t) { if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
+    var tabs = limited() ? [] : TABS.filter(function (t) { if (t[0] === 'work') return u.role === 'facilitator'; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
     return h('div', null,
       frozen ? h('div', { class: 'banner', role: 'alert', text: 'EMERGENCY FREEZE ACTIVE: new bookings' + (state.controls.releases_enabled === false ? ' and result releases are' : ' are') + ' disabled. Existing appointments are unaffected.' }) : null,
       warnBar(),
@@ -3070,12 +3070,71 @@
       d && d.can_time_in ? h('button', { class: 'btn', type: 'button', id: 'att-in', text: 'Time In', disabled: !!box.busy, onclick: function () { attPress('time_in'); } }) : null,
       d && d.can_time_out ? h('button', { class: 'btn', type: 'button', id: 'att-out', text: 'Time Out', disabled: !!box.busy, onclick: function () { attPress('time_out'); } }) : null, again);
   }
+  // owner, 14 Dec: the facilitator's daily RGOS lists. RGOS holds the records and decides; nothing is stored here.
+  function workState() { return state.work || (state.work = { view: 'upcoming', queue: null, mv: null, error: '', form: null, said: '' }); }
+  function workAsk(body) { return api('POST', '/ui/api/company/work', body); }
+  function workLoad() {
+    var w = workState(); w.error = ''; var view = w.view;
+    var fail = function (e) { w.error = (e && e.message) || 'RGOS did not answer. Press Refresh.'; };
+    return Promise.all([
+      workAsk({ op: 'queue', view: view }).then(function (r) { if (w.view !== view) return; if (r.ok) w.queue = r.rows; else fail(r); }).catch(fail),
+      workAsk({ op: 'verification' }).then(function (r) { if (r.ok) w.mv = r.rows; else fail(r); }).catch(fail)
+    ]).then(function () { if (state.tab === 'work' && !state.drawer) renderMain(); });
+  }
+  function workForm(key, title, hint, buttons) {
+    var w = workState(); var f = w.form;
+    var ta = h('textarea', { rows: 2, maxlength: 500, 'aria-label': hint, placeholder: hint }); ta.value = f.text || ''; ta.addEventListener('input', function () { f.text = ta.value; });
+    var msg = h('p', { class: 'err', role: 'alert', text: f.error || '' });
+    return h('div', { class: 'vstep', 'data-form': key }, h('strong', { text: title }), ta, h('div', { class: 'ivsubmit' }, buttons.map(function (b) {
+      return h('button', { class: 'btn' + (b.quiet ? ' secondary' : ''), type: 'button', id: b.id, text: b.label, disabled: !!f.busy, onclick: function () {
+        var t = (ta.value || '').trim(); if (t.length < 5) { msg.textContent = 'Write at least a few words first.'; return; }
+        f.busy = true; f.error = ''; renderMain();
+        workAsk(b.body(t)).then(function (r) { if (!r.ok) { f.busy = false; f.error = r.message || 'RGOS did not accept this.'; renderMain(); return; } w.form = null; w.said = r.message || 'Saved in RGOS.'; renderMain(); workLoad(); })
+          .catch(function (e) { f.busy = false; f.error = (e && e.message) || 'This could not be saved. Refresh before pressing again.'; renderMain(); });
+      } });
+    }), h('button', { class: 'btn secondary', type: 'button', text: 'Back', onclick: function () { w.form = null; renderMain(); } })), msg);
+  }
+  function workTab() {
+    var w = workState();
+    function open(key) { return function () { w.form = { key: key, text: '' }; w.said = ''; renderMain(); }; }
+    var views = h('div', { class: 'ivsubmit' }, [['upcoming', 'Upcoming'], ['pending', 'Pending']].map(function (v) { return h('button', { class: 'btn' + (w.view === v[0] ? '' : ' secondary'), type: 'button', id: 'work-' + v[0], 'aria-pressed': String(w.view === v[0]), text: v[1], onclick: function () { w.view = v[0]; w.queue = null; w.form = null; renderMain(); workLoad(); } }); }),
+      h('button', { class: 'btn secondary', type: 'button', text: 'Refresh', onclick: function () { w.said = ''; workLoad(); } }));
+    var q = h('div', { class: 'card ivlist', id: 'work-queue' }, h('h2', { text: 'Interview queue' + (w.queue ? ' (' + w.queue.length + ')' : '') }), views);
+    if (!w.queue) q.appendChild(h('p', { class: 'note', text: w.error ? '' : 'Loading...' }));
+    else if (!w.queue.length) q.appendChild(h('p', { class: 'note', text: 'Nothing here.' }));
+    else w.queue.forEach(function (r, i) {
+      var key = 'q:' + (r.core_booking_id || i); var acts = r.can_act && r.core_booking_id;
+      q.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: (r.date_text || '-') + ' ' + (r.time_text || '') }),
+        h('span', { class: 'ivwho' }, h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: [r.position, r.country, r.program, r.advisor_name].filter(Boolean).map(function (x, n) { return (n ? ', ' : ' - ') + x; }).join('') })),
+        chip(r.facilitator_status || r.status || '-', ''), r.kind === 'request' ? chip('Request', 'warn') : null,
+        acts ? h('button', { class: 'btn secondary', type: 'button', 'data-act': 'return', text: 'Return to advisor', onclick: open(key + ':return') }) : null,
+        acts ? h('button', { class: 'btn secondary', type: 'button', 'data-act': 'cancel', text: 'Cancel', onclick: open(key + ':cancel') }) : null));
+      ['return', 'cancel'].forEach(function (a) {
+        if (!w.form || w.form.key !== key + ':' + a) return;
+        q.appendChild(workForm(key, a === 'cancel' ? 'Cancel this interview for ' + (r.client_name || 'the client') + '?' : 'Return ' + (r.client_name || 'the client') + ' to the advisor?', 'Write the reason',
+          [{ id: 'work-do', label: a === 'cancel' ? 'Yes, cancel this interview' : 'Return to advisor', body: function (t) { return { op: 'queue_action', core_booking_id: r.core_booking_id, action: a, reason: t }; } }]));
+      });
+    });
+    var mv = h('div', { class: 'card ivlist', id: 'work-mv' }, h('h2', { text: 'Manual verification' }), h('p', { class: 'note', text: 'An answer cannot be changed after you save it.' }));
+    if (!w.mv) mv.appendChild(h('p', { class: 'note', text: w.error ? '' : 'Loading...' }));
+    else if (!w.mv.length) mv.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
+    else w.mv.slice().sort(function (a, b) { return (a.outcome ? 1 : 0) - (b.outcome ? 1 : 0); }).forEach(function (r) {
+      var key = 'm:' + r.id;
+      mv.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: r.interview_at || '-' }),
+        h('span', { class: 'ivwho' }, h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - ' + [r.reason, r.advisor_name].filter(Boolean).join(', ') + (r.outcome && r.note ? '. Note: ' + r.note : '') })),
+        r.outcome ? chip(r.outcome === 'verified' ? 'Verified' : 'Not verified', r.outcome === 'verified' ? '' : 'warn') : h('button', { class: 'btn secondary', type: 'button', 'data-act': 'decide', text: 'Answer', onclick: open(key) })));
+      if (!r.outcome && w.form && w.form.key === key) mv.appendChild(workForm(key, 'Your answer for ' + (r.client_name || 'the client'), 'Write what you checked', [
+        { id: 'work-yes', label: 'Verified', body: function (t) { return { op: 'verification_decide', id: r.id, outcome: 'verified', note: t }; } },
+        { id: 'work-no', label: 'Not verified', quiet: true, body: function (t) { return { op: 'verification_decide', id: r.id, outcome: 'not_verified', note: t }; } }]));
+    });
+    return h('div', null, w.error ? h('p', { class: 'err', role: 'alert', text: w.error }) : null, w.said ? h('p', { class: 'note ok', role: 'status', text: w.said }) : null, q, mv);
+  }
   function renderMain() {
     var m = document.getElementById('main'); if (!m) return;
     if (limited()) { if (iv.items === null) { if (!ivGuideSeen() && !iv.guideShown) { iv.page = 'guide'; iv.guideShown = true; } ivLoad(); } if (!(iv.id && document.getElementById('ivw'))) ivRender(); updateNoticesUi(); return; }   // D-68: the interviewer has his own screens; a background refresh never rebuilds the workspace he is typing in
     if (state.tab === 'tutorials' && !state.forceRender) { var pv = m.querySelector('video'); if (pv && !pv.paused && !pv.ended) { updateNoticesUi(); return; } }
     m.textContent = '';
-    var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
+    var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : state.tab === 'work' ? workTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
     if (state.fx) { body.classList.add('enter'); state.fx = false; }
     var nb = noticesBar(); if (nb) m.appendChild(nb);
     if (state.user && state.user.role === 'facilitator') m.appendChild(attCard());
@@ -3091,7 +3150,7 @@
     if (state.user.must_change_password || state.user.needs_totp_setup || state.changingPassword) { root.appendChild(passwordView(!!(state.user.must_change_password || state.user.needs_totp_setup))); return; }
     root.appendChild(mainShell()); renderMain();
   }
-  function snap() { return JSON.stringify([state.items, state.wide, state.tabData.results, (state.tabData.resItems || {}).items, state.tabData.resItems && state.tabData.resItems.freshness ? Math.floor(Date.parse(state.tabData.resItems.freshness.checked_at) / 60000) : 0, state.tabData.incidents, state.tabData.audit, state.tabData.report, state.notices, state.tabData.noticesAll, state.tabData.list_confirmations, state.tabData.list_offers]); }
+  function snap() { return JSON.stringify([state.items, state.work && [state.work.queue, state.work.mv, state.work.error], state.wide, state.tabData.results, (state.tabData.resItems || {}).items, state.tabData.resItems && state.tabData.resItems.freshness ? Math.floor(Date.parse(state.tabData.resItems.freshness.checked_at) / 60000) : 0, state.tabData.incidents, state.tabData.audit, state.tabData.report, state.notices, state.tabData.noticesAll, state.tabData.list_confirmations, state.tabData.list_offers]); }
   var refreshGeneration = 0;
   function refreshTab(quiet) {
     var generation = quiet ? refreshGeneration : ++refreshGeneration;
@@ -3100,6 +3159,7 @@
     var rng = encodeURIComponent(isoStart(addDays(todayDubai(), -30))) + '&to=' + encodeURIComponent(isoStart(addDays(todayDubai(), 62)));
     if (t === 'calendar') { jobs.push(loadCalendar(!!quiet)); if (!limited()) jobs.push(api('GET', '/ui/api/availability?from=' + rng).then(function (a) { state.tabData.avail = a; }).catch(function () {})); }
     if (t === 'queues') jobs.push(loadWide());
+    if (t === 'work') jobs.push(workLoad());
     if (t === 'confirmations' || t === 'offers') jobs.push(api('GET', '/ui/api/lists/' + t + (state.company ? '?company=' + state.company : '')).then(function (x) { state.tabData['list_' + t] = x; }).catch(function (e) { if (state.tab === t && generation === refreshGeneration) state.error = e.message; }));
     if (t === 'results') { var rr = resRange(); var rq = '/ui/api/results?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : ''); jobs.push(api('GET', '/ui/api/result-items?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : '')).then(function (x) { state.tabData.resItems = x; state.resItemsAt = Date.now(); }).catch(function () {}));
       jobs.push(api('GET', rq).then(function (x) { resCache[rq] = x; if (state.tab === t && generation === refreshGeneration && rq === resKey()) { state.tabData.results = x; state.error = ''; } }).catch(function (e) { if (state.tab === t && generation === refreshGeneration && rq === resKey()) state.error = e.message || 'Could not load.'; })); }
