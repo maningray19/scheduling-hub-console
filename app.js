@@ -2047,7 +2047,7 @@
     function busy(on, text) { btn.disabled = on; [email, pw, totp].forEach(function (x) { x.disabled = on; }); btn.textContent = on ? 'Signing in...' : 'Sign in'; btn.classList.toggle('loading', on); status.textContent = on ? text : ''; }
     function fail(e) {
       busy(false); totp.value = '';
-      var lockNote = ' Take care: after 5 wrong tries the account is locked for 10 minutes, and every try during that time starts the 10 minutes again.';
+      var lockNote = ' Take care: after 5 wrong tries the account is locked for 10 minutes, so wait the full 10 minutes before trying again.';
       err.textContent = e && e.status === 429 ? 'Too many attempts. Wait a few minutes and try again.'
         : e instanceof TypeError || (e && (e.code === 'network_error' || e.code === 'request_timeout')) ? 'Could not reach the service. Check your internet connection and try again.'
         : e && e.code === 'access_closed' ? 'This account is not open at this hour. Sign in during your allowed hours, or ask the Super Admin to open it.'
