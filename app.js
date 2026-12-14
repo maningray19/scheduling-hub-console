@@ -629,6 +629,12 @@
       tile('s-ATT', c.ignored, 'Ignored', 'no answer after ' + r.ignore_after_days + ' days', 'ignored'),
       tile('s-ATT', c.bounced, 'Not delivered', 'bounced or failed', 'bounced'),
       tile('s-ATT', c.waiting_for_company, 'Waiting for company report', 'sent, but the company has not reported yet', 'waiting'));
+    var w = r.waiting_to_send || []; var waitCard = w.length ? h('div', { class: 'card scroll-x', id: 'res-waiting' }, h('h2', { text: 'Submitted, e-mail not gone yet (' + w.length + ')' }),
+      h('p', { class: 'note', text: 'These are done on your side. The e-mail goes to the client at the time shown (Dubai), and the row then counts under Results sent.' }),
+      h('table', null, h('thead', null, h('tr', null, ['E-mail goes', 'Company', 'Client', 'Advisor / Counselor', 'Interview'].map(function (x) { return h('th', { text: x }); }))), h('tbody', null, w.map(function (i) {
+        var late = Date.parse(i.scheduled_for) < Date.now() - 1800000;
+        return h('tr', null, h('td', null, localDate(i.scheduled_for) + ' ' + fmt12(i.scheduled_for) + ' ', late ? chip('Time passed, not reported sent', 'warn') : null), h('td', null, companyBadge(i.company)), h('td', { text: i.client_name || '-' }), h('td', { text: i.advisor_name || '-' }), h('td', { text: localDate(i.start) + ' ' + fmt12(i.start) }));
+      })))) : null;
     // the items behind the chosen number, counted against that number (a difference is shown, never hidden)
     var bk = state.resBucket || ''; var itemsCard = null;
     if (bk && (RES_PIPE[bk] || RES_SENT[bk])) {
@@ -720,7 +726,7 @@
       h('p', { class: 'note', text: 'Times are Dubai time. "Ignored" means the client has not answered ' + r.ignore_after_days + ' days after the result was sent; it is only counted for a company whose system reports client answers' + ((r.answers_tracked_by || []).length ? ' (now: ' + r.answers_tracked_by.join(', ') + ')' : ' (none yet)') + '. "Waiting for company report" means the result was released but the company system has not reported on it yet. When the company has told the core when it will send the e-mail, you see "Sending in ..." and about when the client receives it. Otherwise the timer counts hours and minutes since release. Both update every minute; neither proves delivery.' }),
       r.items.length ? h('table', null, h('thead', null, h('tr', null, ['Sent', 'Company', 'Client', 'Interview', 'E-mail', 'Opened', 'Client answer', 'Status'].map(function (x) { return h('th', { text: x }); }))), h('tbody', null, rows))
         : h('p', { class: 'note', text: 'No results were sent in this period.' }));
-    return h('div', null, bar, resFreshLine(), state.error ? h('p', { class: 'err', text: state.error }) : null, tiles, itemsCard, h('div', { class: 'grid2' }, funnel, per), advisors, sent);
+    return h('div', null, bar, resFreshLine(), state.error ? h('p', { class: 'err', text: state.error }) : null, waitCard, tiles, itemsCard, h('div', { class: 'grid2' }, funnel, per), advisors, sent);
   }
 
   // ------------------------------------------------------------ notices (the owner writes, the facilitator reads and presses "Got it")
