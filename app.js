@@ -3043,6 +3043,27 @@
       h('main', { id: 'main', class: limited() ? 'ivmain' : '' }),
       limited() || u.role === 'approver' ? null : h('button', { class: 'btn floating-updates' + (live.unread ? ' has-unread' : ''), type: 'button', id: 'notifications-btn', text: 'Updates' + (live.unread ? ' (' + live.unread + ')' : ''), 'aria-haspopup': 'dialog', 'aria-label': 'Interview updates' + (live.unread ? ', ' + live.unread + ' unread' : ''), onclick: notificationsDialog }));
   }
+  // Time In / Time Out: the facilitator only (owner, 14 Dec). RGOS keeps the record; her RGOS portal is closed to her.
+  function attLoad() { var box = state.att; box.loading = true; box.error = ''; api('POST', '/ui/api/attendance', { action: 'status' }).then(function (r) { box.data = r; }).catch(function (e) { box.error = (e && e.message) || 'Could not check your time record.'; }).then(function () { box.loading = false; box.at = Date.now(); attDraw(); }); }
+  function attDraw() { var old = document.getElementById('attendance'); if (old) old.replaceWith(attCard()); }
+  function attWhere() { return new Promise(function (resolve) { if (!navigator.geolocation) return resolve({ status: 'unavailable' }); navigator.geolocation.getCurrentPosition(function (p) { resolve({ status: 'shared', lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }); }, function (e) { resolve({ status: e.code === 1 ? 'denied' : e.code === 3 ? 'timeout' : 'unavailable' }); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); }); }
+  function attPress(action) {
+    var box = state.att; if (box.busy) return; if (action === 'time_out' && !window.confirm('Time out now? Your day is then closed.')) return;
+    box.busy = true; box.note = 'Getting your location...'; attDraw();
+    attWhere().then(function (loc) {
+      if (loc.status !== 'shared') { box.note = loc.status === 'denied' ? 'Location is blocked. Allow location for this page (the icon next to the address), then press the button again.' : 'Your location could not be read. Turn location on and press the button again.'; box.bad = true; return; }
+      return api('POST', '/ui/api/attendance', { action: action, location: loc }).then(function (r) { box.data = r; box.bad = !r.ok; box.note = r.message || (r.ok ? 'Saved.' : 'This was not saved.'); });
+    }).catch(function (e) { box.bad = true; box.note = (e && e.message) || 'This was not saved. Try again.'; }).then(function () { box.busy = false; attDraw(); });
+  }
+  function attCard() {
+    var u = state.user; if (!state.att || state.att.user !== u.id) state.att = { user: u.id }; var box = state.att; var d = box.data;
+    if (!box.loading && (!box.at || Date.now() - box.at > 300000) && !box.busy) attLoad();
+    var line = !d ? (box.error || 'Checking...') : d.ready === false ? 'Not ready yet: RGOS is still switching this on. Nothing is recorded here yet.' : d.status === 'completed' ? 'Done for today: in ' + (d.time_in_text || '-') + ', out ' + (d.time_out_text || '-') : d.status === 'timed_in' ? 'You are timed in since ' + (d.time_in_text || '-') : 'You have not timed in today.';
+    var again = !d || d.ready === false ? h('button', { class: 'btn secondary', type: 'button', id: 'att-again', text: 'Check again', disabled: !!box.loading, onclick: function () { attLoad(); attDraw(); } }) : null;
+    return h('div', { class: 'card attcard', id: 'attendance' }, h('div', null, h('strong', { text: 'Time in / Time out' }), h('p', { class: 'note', text: line }), d && d.schedule_label ? h('p', { class: 'note', text: d.schedule_label }) : null, box.note ? h('p', { class: box.bad ? 'err' : 'note', role: 'status', text: box.note }) : null),
+      d && d.can_time_in ? h('button', { class: 'btn', type: 'button', id: 'att-in', text: 'Time In', disabled: !!box.busy, onclick: function () { attPress('time_in'); } }) : null,
+      d && d.can_time_out ? h('button', { class: 'btn', type: 'button', id: 'att-out', text: 'Time Out', disabled: !!box.busy, onclick: function () { attPress('time_out'); } }) : null, again);
+  }
   function renderMain() {
     var m = document.getElementById('main'); if (!m) return;
     if (limited()) { if (iv.items === null) { if (!ivGuideSeen() && !iv.guideShown) { iv.page = 'guide'; iv.guideShown = true; } ivLoad(); } if (!(iv.id && document.getElementById('ivw'))) ivRender(); updateNoticesUi(); return; }   // D-68: the interviewer has his own screens; a background refresh never rebuilds the workspace he is typing in
@@ -3051,6 +3072,7 @@
     var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
     if (state.fx) { body.classList.add('enter'); state.fx = false; }
     var nb = noticesBar(); if (nb) m.appendChild(nb);
+    if (state.user && state.user.role === 'facilitator') m.appendChild(attCard());
     var rc = resumeCard(); if (rc) m.appendChild(rc);
     if (state.error) m.appendChild(h('div', { class: 'notice', role: 'alert' }, ['calendar', 'queues', 'results'].indexOf(state.tab) < 0 ? h('p', { text: state.error }) : null, h('button', { class: 'btn secondary', type: 'button', text: 'Retry loading', onclick: function () { refreshTab(); } })));
     var oldGate = document.querySelector('.gate'); if (oldGate) oldGate.remove(); var gate = gateOverlay(); if (gate) { document.body.appendChild(gate); setTimeout(gate.__check, 30); }
