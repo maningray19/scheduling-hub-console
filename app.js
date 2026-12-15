@@ -2717,7 +2717,7 @@
     var card = h('div', { class: 'card stepscard' }, h('h3', { text: 'What to do, step by step' }));
     var done = [st.held, st.scored, st.checked, st.rank >= 2, st.rank >= 3, st.rank >= 5]; var now = done.indexOf(false);
     var boxes = [stepBox(1, st.held ? 'The interview took place' : 'What happened in the interview?', st.held ? 'Marked completed.' : 'Press one, after the interview time.'),
-      stepBox(2, 'Get the score', st.score ? 'The interviewer has sent the score.' : st.tk && st.tk.status === 'approved' ? 'Take-over approved by ' + st.tk.decided_by + '. Enter the grades in the grading form below.' : st.boss ? 'No score from the interviewer yet. As Super Admin you may enter the grades yourself.' : 'The interviewer gives the score. If the interviewer cannot, ask to take over: the Super Admin must approve.'),
+      stepBox(2, 'Get the score', st.score ? 'The interviewer has sent the score.' : st.tk && st.tk.status === 'approved' ? 'You took over the scoring. Enter the grades in the grading form below.' : st.boss ? 'No score from the interviewer yet. As Super Admin you may enter the grades yourself.' : 'The interviewer gives the score. If the interviewer cannot, press "Take over scoring" and write why.'),
       stepBox(3, 'Check the score and note', 'Read the grades and the note below, correct them if needed, then confirm.'),
       stepBox(4, 'Submit the assessment', 'Press "Submit assessment" below.'),
       stepBox(5, 'Send to the ' + adv + ' for confirmation', 'Press "Send to ' + adv + ' for confirmation" below, then wait for the answer.'),
@@ -2739,7 +2739,7 @@
       else if (!st.boss) {
         if (st.tk && st.tk.status === 'refused') boxes[1].appendChild(h('p', { class: 'err', text: 'The last request was refused by ' + st.tk.decided_by + '.' }));
         var why = h('input', { type: 'text', maxlength: '300', id: 'tk-reason', placeholder: 'Why can the interviewer not score?', 'aria-label': 'Reason for the take-over' });
-        boxes[1].appendChild(h('div', { class: 'ivsubmit' }, why, h('button', { class: 'btn', type: 'button', id: 'tk-ask', text: 'Ask to take over', onclick: function () { if (why.value.trim().length < 5) { msg.textContent = 'Write the reason first.'; return; } api('POST', '/ui/api/booking/' + b.id + '/takeover', { reason: why.value.trim() }).then(function () { toast('Sent to the Super Admin.', 'ok'); return reloadScore(dr); }).catch(function (e) { msg.textContent = (e && e.message) || 'This could not be sent.'; }); } })));
+        boxes[1].appendChild(h('div', { class: 'ivsubmit' }, why, h('button', { class: 'btn', type: 'button', id: 'tk-ask', text: 'Take over scoring', onclick: function () { if (why.value.trim().length < 5) { msg.textContent = 'Write the reason first.'; return; } api('POST', '/ui/api/booking/' + b.id + '/takeover', { reason: why.value.trim() }).then(function () { toast('You are scoring this interview now.', 'ok'); return reloadScore(dr); }).catch(function (e) { msg.textContent = (e && e.message) || 'This could not be sent.'; }); } })));
       }
     }
     if (st.boss && st.tk && st.tk.status === 'pending' && !st.score) { boxes[1].appendChild(h('p', { class: 'note', text: st.tk.by + ' asks to take over: ' + st.tk.reason })); boxes[1].appendChild(takeoverButtons(dr, msg)); }
