@@ -459,7 +459,7 @@
         h('td', { text: localDate(it.start) + ' ' + localTime(it.start) }), h('td', null, companyBadge(it.company)), h('td', { text: d.client_name || '-' }), h('td', { text: d.job_position || '-' }),
         h('td', { text: d.advisor_name || '-' }), h('td', { text: statusLabel(it.status) }),
         h('td', { text: docsLabel(d.documents), title: d.documents ? 'Passport: ' + d.documents.passport + ', CV: ' + d.documents.cv : '' }),
-        h('td', { text: ASSESS[it.assessment_status] }), h('td', { text: d.advisor_confirmation ? d.advisor_confirmation.replace('_', ' ') : '-' }), h('td', { text: d.result_release ? d.result_release.replace('_', ' ') : '-' }));
+        h('td', { text: (it.details && it.details.result_release === 'released' && it.assessment_status !== 'released') ? 'Released (company record)' : ASSESS[it.assessment_status] }), h('td', { text: d.advisor_confirmation ? d.advisor_confirmation.replace('_', ' ') : '-' }), h('td', { text: d.result_release ? d.result_release.replace('_', ' ') : '-' }));
       tb.appendChild(tr);
     });
     t.appendChild(tb); return h('div', { class: 'scroll-x' }, t);
@@ -468,8 +468,9 @@
     var all = (state.wide || []).filter(matches).filter(function (i) { return !isHistory(i); }); var now = Date.now();
     var sec = function (title, rows, empty) { return h('div', { class: 'card' }, h('h2', { text: title + ' (' + rows.length + ')' }), queueTable(rows, empty)); };
     var upcoming = all.filter(function (i) { return i.status === 'confirmed' && Date.parse(i.end) >= now; });
-    var needResult = all.filter(function (i) { return i.status === 'completed' && ['none', 'draft', 'submitted'].indexOf(i.assessment_status) >= 0; });
-    var pendingAdvisor = all.filter(function (i) { return i.assessment_status === 'awaiting_advisor'; });
+    var relDone = function (i) { var d = i.details || {}; return i.assessment_status === 'released' || d.result_release === 'released'; };
+    var needResult = all.filter(function (i) { return i.status === 'completed' && !relDone(i) && ['none', 'draft', 'submitted'].indexOf(i.assessment_status) >= 0; });
+    var pendingAdvisor = all.filter(function (i) { var d = i.details || {}; return i.assessment_status === 'awaiting_advisor' && !relDone(i) && d.advisor_confirmation !== 'confirmed'; });
     var ready = all.filter(function (i) { return i.assessment_status === 'approved' && i.status === 'completed'; });
     var done = all.filter(function (i) { return i.status === 'completed' || i.assessment_status === 'released'; });
     return h('div', null, h('div', { class: 'toolbar' }, companyFilter(), statusMenu(), searchBox()), state.error ? h('p', { class: 'err', text: state.error }) : null,
