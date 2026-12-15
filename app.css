@@ -872,3 +872,6 @@ nav.tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px rgba(82, 219, 197,
 .listsum { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 12px; } .listsum .sctile { min-width: 130px; cursor: default; }
 
 .confnote .legend { margin: 8px 0 0 18px; padding: 0; } .confnote .legend li { margin: 3px 0; }
+
+.tabgroup { display: none; }
+@media (min-width: 960px) { .tabgroup { display: block; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); opacity: .8; padding: 12px 8px 2px; } .tabgroup:first-child { padding-top: 0; } }

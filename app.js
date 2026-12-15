@@ -2052,6 +2052,22 @@
     var rest = (ids || wcFavs()).map(function (id) { var p = wcPlace(id); var pt = wcParts(p.tz, now); return h('div', { class: 'wc' }, h('span', { class: 'wc-city', text: p.city }), h('span', { class: 'wc-time', 'data-tz': p.tz, text: wcTime(pt, false) })); });
     return h('div', { class: 'worldclock', role: 'group', 'aria-label': 'World clock, UAE time first' }, [uae].concat(rest));
   }
+  // owner, 15 Dec: every page says in plain words what it is and who has to do what
+  var PAGE_HELP = {
+    calendar: ['All interviews on a calendar (Dubai time).', 'Tap an interview to open it: see the client, write or edit the result, or move it.'],
+    queues: ['The same interviews, sorted by what has to happen next.', 'Upcoming, result still to write, waiting for the advisor, ready to send. A list with 0 means nothing to do there.'],
+    results: ['Every result sent to a client, and what happened after.', 'Opened, accepted, rejected or no answer. "Submitted, e-mail not gone yet" means approved but the e-mail has not been sent.'],
+    interviews: ['Numbers about interviews: held, no-shows, cancelled and results, by week or month.', 'For reading only. Nothing to do here.'],
+    exceptions: ['A company asked to book a client who already has an interview.', 'The owner decides: Approve lets it happen for the number of days you set; Refuse needs a short reason. Decided ones stay below as a record.'],
+    duplicates: ['The same person seems to be registered in both companies.', 'Choose which company keeps the client and press Resolved. If it is two different people, say so. Nothing is sent to the client.'],
+    acceptance: ['How clients answered the results they were sent.', 'Accepted, rejected or no answer, with percentages. Use it to see who needs a follow-up. Opening it changes nothing.'],
+    availability: ['Times when a person cannot take interviews: leave, holiday, break.', 'No interview can be booked in those times. Add or remove them here.'],
+    notices: ['Messages from the owner to the staff.', 'A required notice must be read to the end and acknowledged. Old notices stay here so they can be read again.'],
+    worldclock: ['The time in other countries, for calling clients.', 'Star a place to keep it on top. Everything else in Core uses Dubai time.'],
+    links: ['Connects a person\'s Core login to their account in RGOS or RGAB.', 'The person gets a one-time code inside their company portal; the owner approves the link. No company password is typed here.'],
+    management: ['Owner controls.', 'The emergency switches stop new bookings or results for everyone, so use them only when needed. Each use asks for a reason and is recorded.']
+  };
+  function pageHelp(tab) { var x = PAGE_HELP[tab]; return h('div', { class: 'confnote', role: 'note' }, h('strong', { text: x[0] + ' ' }), h('span', { text: x[1] })); }
   function worldClockTab() {
     var now = new Date(); var home = wcParts('Asia/Dubai', now); var homeOff = wcOffsetMin('Asia/Dubai', now); var favs = wcFavs(); var q = (state.wcQuery || '').toLowerCase();
     var search = h('input', { type: 'search', id: 'wc-search', placeholder: 'Search country, city or time zone', 'aria-label': 'Search the world clock', value: state.wcQuery || '', oninput: function (e) { state.wcQuery = e.target.value; var pos = e.target.selectionStart; renderMain(); var again = document.getElementById('wc-search'); if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } } } });
@@ -2128,7 +2144,8 @@
     if (window.PIC_ENV !== 'live') fetch((window.PIC_API_BASE || '') + '/ui/api/login-mode', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && m.demo === true && method === 'local') { totp.required = false; totp.parentNode.hidden = true; totp.parentNode.style.display = 'none'; form.insertBefore(h('p', { class: 'note', id: 'demo-note', text: 'DEMO environment: sign in with the demo login name and password only. No code is asked for here.' }), form.querySelector('.field')); } }).catch(function () {});   // the real service never says demo
     return form;
   }
-  var TABS = [['calendar', 'Calendar'], ['queues', 'Queues'], ['work', 'RGOS work'], ['confirmations', 'Confirmations'], ['offers', 'Offers'], ['results', 'Results sent'], ['interviews', 'Interview report'], ['scores', 'Interviewer scores'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['acceptance', 'Not accepted'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
+  var TABS = [['calendar', 'Calendar'], ['queues', 'Queues'], ['work', 'RGOS work'], ['confirmations', 'Confirmations'], ['scores', 'Interviewer scores'], ['results', 'Results sent'], ['offers', 'Offers'], ['acceptance', 'Not accepted'], ['interviews', 'Interview report'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
+  var TAB_GROUPS = { calendar: 'Today\'s work', results: 'Results and reports', conflicts: 'Problems to check', availability: 'Staff', links: 'Owner' };
   function tourSeen() { try { return window.localStorage.getItem('pic_tour_done') === '1'; } catch (e) { return true; } }
   // One visible-tab long poll. A revision invalidates data, but never replaces an open form or card.
   var live = { run: 0, timer: null, controller: null, revision: '', fingerprint: '', items: [], unread: 0, failures: 0, dirty: false, drawerPending: false, status: 'Connecting', unsupported: false };
@@ -3106,7 +3123,7 @@
         u.role === 'approver' ? h('button', { class: 'btn secondary', type: 'button', id: 'reset-btn', text: 'Reset interviewer', onclick: resetInterviewerDialog }) : null,
         h('button', { class: 'btn secondary', type: 'button', id: 'reload', text: '\u21bb Refresh', 'aria-label': 'Refresh the page', onclick: refreshPage }),
         h('button', { class: 'btn secondary', type: 'button', id: 'logout', text: 'Sign out', onclick: function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } })),
-      limited() ? ivNav() : h('nav', { class: 'tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } }); })),
+      limited() ? ivNav() : h('nav', { class: 'tabs', role: 'tablist' }, [].concat.apply([], tabs.map(function (t) { return [TAB_GROUPS[t[0]] ? h('div', { class: 'tabgroup', role: 'presentation', text: TAB_GROUPS[t[0]] }) : null, h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.fx = true; refresh(); } })]; }))),
       h('main', { id: 'main', class: limited() ? 'ivmain' : '' }),
       limited() || u.role === 'approver' ? null : h('button', { class: 'btn floating-updates' + (live.unread ? ' has-unread' : ''), type: 'button', id: 'notifications-btn', text: 'Updates' + (live.unread ? ' (' + live.unread + ')' : ''), 'aria-haspopup': 'dialog', 'aria-label': 'Interview updates' + (live.unread ? ', ' + live.unread + ' unread' : ''), onclick: notificationsDialog }));
   }
@@ -3255,6 +3272,7 @@
     if (state.tab === 'tutorials' && !state.forceRender) { var pv = m.querySelector('video'); if (pv && !pv.paused && !pv.ended) { updateNoticesUi(); return; } }
     m.textContent = '';
     var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : state.tab === 'work' ? workTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
+    if (PAGE_HELP[state.tab]) body = h('div', null, pageHelp(state.tab), body);
     if (state.fx) { body.classList.add('enter'); state.fx = false; }
     var nb = noticesBar(); if (nb) m.appendChild(nb);
     if (state.user && state.user.role === 'facilitator') m.appendChild(attCard());
