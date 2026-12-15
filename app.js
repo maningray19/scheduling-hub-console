@@ -1576,6 +1576,31 @@
     if (older.length) card.appendChild(h('button', { class: 'btn secondary', type: 'button', id: 'conf-old', text: state.confOld ? 'Hide the older records' : 'Show the older records (' + older.length + ')', onclick: function () { state.confOld = !state.confOld; renderMain(); } }));
     return card;
   }
+  // owner, 15 Dec: built from the sent results by itself; staff only press what happened
+  var FU_OUT = [['contacted', 'Contacted, waiting'], ['will_accept', 'Will accept'], ['needs_time', 'Needs time'], ['not_interested', 'Not interested'], ['wrong_contact', 'Wrong contact'], ['contact_fixed', 'New contact found']];
+  function followupsTab() {
+    var items = Array.isArray(state.tabData.fuItems) ? state.tabData.fuItems : []; var notes = state.tabData.fuNotes || {}; var now = Date.now();
+    var msg = h('p', { class: 'err', id: 'fumsg' });
+    var cand = items.filter(function (i) { return !i.history && (i.state === 'ignored' || i.state === 'bounced'); }).map(function (i) { return Object.assign({}, i, { age: Math.max(0, Math.floor((now - Date.parse(i.released_at)) / 86400000)), note: notes[i.booking_id] || null }); });
+    var open = cand.filter(function (i) { return !i.note || i.note.outcome === 'contacted' || i.note.outcome === 'needs_time' || i.note.outcome === 'contact_fixed'; }); var closed = cand.filter(function (i) { return open.indexOf(i) < 0; });
+    open.sort(function (a, b) { return (a.state === 'bounced' ? 0 : 1) - (b.state === 'bounced' ? 0 : 1) || a.age - b.age; });
+    var card = h('div', { class: 'card' }, h('h2', { text: 'Follow-up clients' }), msg,
+      h('div', { class: 'listsum' }, h('span', { class: 'sctile sc-bad' }, h('span', { class: 'num', text: String(open.filter(function (i) { return i.state === 'bounced'; }).length) }), h('span', { class: 'lbl', text: 'e-mail did not arrive: find a working contact' })),
+        h('span', { class: 'sctile sc-warn' }, h('span', { class: 'num', text: String(open.filter(function (i) { return i.state === 'ignored'; }).length) }), h('span', { class: 'lbl', text: 'no answer: call or message' })),
+        h('span', { class: 'sctile sc-ok' }, h('span', { class: 'num', text: String(closed.length) }), h('span', { class: 'lbl', text: 'already followed up' }))));
+    function row(i) {
+      var set = function (out) { msg.textContent = ''; return api('POST', '/ui/api/followup', { booking_id: i.booking_id, outcome: out }).then(function () { return refreshTab(); }).catch(function (x) { msg.textContent = x.message; }); };
+      var cur = i.note ? (FU_OUT.filter(function (o) { return o[0] === i.note.outcome; })[0] || [])[1] : null;
+      return h('div', { class: 'fu-row' }, h('span', { class: 'fu-who' }, companyBadge(i.company), ' ', h('strong', { text: i.client_name || 'Client' }), h('small', { text: (i.state === 'bounced' ? 'E-mail did not arrive' : 'No answer') + ', result sent ' + i.age + ' days ago' + (i.age > 21 ? ' (old: call first)' : '') })),
+        h('span', { class: 'fu-adv' }, h('small', { text: i.company === 'RGAB' ? 'Counselor' : 'Advisor' }), i.advisor_name || '-'),
+        h('span', { class: 'fu-btns' }, cur ? h('em', { text: 'Now: ' + cur }) : null, FU_OUT.map(function (o) { return h('button', { class: 'btn secondary', type: 'button', 'data-out': o[0], text: o[1], onclick: function () { set(o[0]); } }); })));
+    }
+    if (!open.length) card.appendChild(h('p', { class: 'note', text: 'Nobody to follow up right now.' }));
+    var byAdv = {}; open.forEach(function (i) { var k = (i.advisor_name || 'No name yet') + '|' + i.company; (byAdv[k] = byAdv[k] || []).push(i); });
+    Object.keys(byAdv).sort().forEach(function (k) { var list = byAdv[k]; card.appendChild(h('section', { class: 'scsec sc-warn' }, h('h3', null, list[0].advisor_name || 'No name yet', ' ', h('span', { class: 'scn', text: String(list.length) })), list.map(row))); });
+    if (closed.length) { card.appendChild(h('button', { class: 'btn secondary', type: 'button', id: 'fu-closed', text: state.fuClosed ? 'Hide the already followed up' : 'Show the ' + closed.length + ' already followed up', onclick: function () { state.fuClosed = !state.fuClosed; renderMain(); } })); if (state.fuClosed) card.appendChild(h('div', { class: 'scsec sc-ok' }, closed.map(row))); }
+    return card;
+  }
   function linksTab() {
     var l = state.tabData.links || { identities: [], requests: [] }; var msg = h('p', { class: 'err', id: 'linkmsg' });
     var comp = h('select', { id: 'lk-company', 'aria-label': 'Company' }, ['RGOS', 'RGAB'].map(function (c) { return h('option', { value: c, text: c }); }));
@@ -2057,6 +2082,7 @@
     calendar: ['All interviews on a calendar (Dubai time).', 'Tap an interview to open it: see the client, write or edit the result, or move it.'],
     queues: ['The same interviews, sorted by what has to happen next.', 'Upcoming, result still to write, waiting for the advisor, ready to send. A list with 0 means nothing to do there.'],
     results: ['Every result sent to a client, and what happened after.', 'Opened, accepted, rejected or no answer. "Submitted, e-mail not gone yet" means approved but the e-mail has not been sent.'],
+    followups: ['Clients who got their result but have not answered, or whose e-mail did not arrive. The list builds and cleans itself.', 'When a client accepts or rejects, they disappear by themselves. Call or message them, then press what happened. Nothing is sent to the client from here.'],
     interviews: ['Numbers about interviews: held, no-shows, cancelled and results, by week or month.', 'For reading only. Nothing to do here.'],
     exceptions: ['A company asked to book a client who already has an interview.', 'The owner decides: Approve lets it happen for the number of days you set; Refuse needs a short reason. Decided ones stay below as a record.'],
     duplicates: ['The same person seems to be registered in both companies.', 'Choose which company keeps the client and press Resolved. If it is two different people, say so. Nothing is sent to the client.'],
@@ -2144,7 +2170,7 @@
     if (window.PIC_ENV !== 'live') fetch((window.PIC_API_BASE || '') + '/ui/api/login-mode', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && m.demo === true && method === 'local') { totp.required = false; totp.parentNode.hidden = true; totp.parentNode.style.display = 'none'; form.insertBefore(h('p', { class: 'note', id: 'demo-note', text: 'DEMO environment: sign in with the demo login name and password only. No code is asked for here.' }), form.querySelector('.field')); } }).catch(function () {});   // the real service never says demo
     return form;
   }
-  var TABS = [['calendar', 'Calendar'], ['queues', 'Queues'], ['work', 'RGOS work'], ['confirmations', 'Confirmations'], ['scores', 'Interviewer scores'], ['results', 'Results sent'], ['offers', 'Offers'], ['acceptance', 'Not accepted'], ['interviews', 'Interview report'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
+  var TABS = [['calendar', 'Calendar'], ['queues', 'Queues'], ['work', 'RGOS work'], ['confirmations', 'Confirmations'], ['scores', 'Interviewer scores'], ['results', 'Results sent'], ['followups', 'Follow-up clients'], ['offers', 'Offers'], ['acceptance', 'Not accepted'], ['interviews', 'Interview report'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
   var TAB_GROUPS = { calendar: 'Today\'s work', results: 'Results and reports', conflicts: 'Problems to check', availability: 'Staff', links: 'Owner' };
   function tourSeen() { try { return window.localStorage.getItem('pic_tour_done') === '1'; } catch (e) { return true; } }
   // One visible-tab long poll. A revision invalidates data, but never replaces an open form or card.
@@ -3111,7 +3137,7 @@
   }
   function mainShell() {
     var u = state.user; var frozen = state.controls && (state.controls.bookings_enabled === false || state.controls.releases_enabled === false);
-    var tabs = limited() ? [] : TABS.filter(function (t) { if (t[0] === 'work') return u.role === 'facilitator'; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
+    var tabs = limited() ? [] : TABS.filter(function (t) { if (t[0] === 'work') return u.role === 'facilitator'; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores', 'followups'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
     return h('div', null,
       frozen ? h('div', { class: 'banner', role: 'alert', text: 'EMERGENCY FREEZE ACTIVE: new bookings' + (state.controls.releases_enabled === false ? ' and result releases are' : ' are') + ' disabled. Existing appointments are unaffected.' }) : null,
       warnBar(),
@@ -3271,7 +3297,7 @@
     if (limited()) { if (iv.items === null) { if (!ivGuideSeen() && !iv.guideShown) { iv.page = 'guide'; iv.guideShown = true; } ivLoad(); } if (!(iv.id && document.getElementById('ivw'))) ivRender(); updateNoticesUi(); return; }   // D-68: the interviewer has his own screens; a background refresh never rebuilds the workspace he is typing in
     if (state.tab === 'tutorials' && !state.forceRender) { var pv = m.querySelector('video'); if (pv && !pv.paused && !pv.ended) { updateNoticesUi(); return; } }
     m.textContent = '';
-    var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : state.tab === 'work' ? workTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
+    var body = state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : state.tab === 'work' ? workTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'followups' ? followupsTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
     if (PAGE_HELP[state.tab]) body = h('div', null, pageHelp(state.tab), body);
     if (state.fx) { body.classList.add('enter'); state.fx = false; }
     var nb = noticesBar(); if (nb) m.appendChild(nb);
@@ -3308,6 +3334,7 @@
     if (t === 'acceptance') jobs.push(api('GET', '/ui/api/acceptance?days=' + (state.accDays || 90)).then(function (x) { state.tabData.acceptance = x; }).catch(function () { state.tabData.acceptance = { counts: {}, by_company: {}, warnings: [] }; state.error = 'The results overview could not be loaded.'; }));
     if (t === 'exceptions') jobs.push(api('GET', '/ui/api/exceptions').then(function (x) { state.tabData.exceptions = x; state.exceptionsPending = x && Number.isInteger(x.pending) ? x.pending : 0; }).catch(function () { state.tabData.exceptions = { items: [], pending: 0 }; state.error = 'The client exceptions list could not be loaded.'; }));
     if (t === 'scores') { jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.takeovers = x.takeovers || []; state.tabData.holds = x.holds || []; state.scoresWaiting = state.tabData.scores.length + (state.user && state.user.role === 'approver' ? state.tabData.takeovers.length : 0); }).catch(function () { state.tabData.scores = []; })); jobs.push(api('GET', '/ui/api/editing-now').then(function (x) { state.tabData.editing = x.items || []; }).catch(function () { state.tabData.editing = []; })); }
+    if (t === 'followups') jobs.push(Promise.all([api('GET', '/ui/api/results?from=' + encodeURIComponent(isoStart(addDays(todayDubai(), -75))) + '&to=' + encodeURIComponent(isoStart(addDays(todayDubai(), 1)))), api('GET', '/ui/api/followups')]).then(function (x) { state.tabData.fuItems = (x[0] && x[0].items) || []; state.tabData.fuNotes = x[1] || {}; }).catch(function (e) { state.error = e.message; }));
     if (t === 'conflicts') jobs.push(api('GET', '/ui/api/presence-conflicts').then(function (x) { state.tabData.conflicts = x; state.conflictsUnread = 0; api('POST', '/ui/api/presence-conflicts/seen', {}).catch(function () {}); }).catch(function () { state.tabData.conflicts = []; state.error = 'The client conflicts list could not be loaded.'; }));
     if (t === 'links') jobs.push(api('GET', '/ui/api/links').then(function (l) { state.tabData.links = l; }));
     if (t === 'management') {
