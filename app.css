@@ -880,3 +880,7 @@ nav.tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px rgba(82, 219, 197,
 @media (max-width: 720px) { .fu-row { grid-template-columns: 1fr; } }
 
 .relcard { margin: 8px 0; }
+
+.wherecard { border-left: 6px solid #e0a100; } .wherecard.ok { border-left-color: #1c9a6c; } .wherecard.bad { border-left-color: #d64545; } .wherecard .whead { font-size: 17px; font-weight: 800; margin: 2px 0 4px; }
+
+.btnhelp { margin: 6px 0 10px; font-size: 14px; } .btnhelp summary { cursor: pointer; font-weight: 700; color: var(--brand, #0b8a8f); } .btnhelp ul { margin: 6px 0 0 18px; padding: 0; } .btnhelp li { margin: 4px 0; }

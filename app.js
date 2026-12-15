@@ -1739,6 +1739,7 @@
       h('ul', null, dr.dups.map(function (x) { return h('li', { text: dupText(x) }); })), h('p', { text: 'Use ONE interview for the result. Do not release or send a second result for the same client. Tell the owner if both should stay.' })));
     var pendingCard = pendingActionCard(b); if (pendingCard) box.appendChild(pendingCard);
     var lb = lockBanner(dr); if (lb) box.appendChild(lb);
+    var where = whereCard(b); if (where) box.appendChild(where);
     var steps = stepsCard(b, dr); if (steps) box.appendChild(steps);
     var ivCard = ivAiraCard(dr); if (ivCard) box.appendChild(ivCard);
     var detailNotice = detailLookupNotice(b); if (detailNotice) box.appendChild(h('p', { class: 'note', text: detailNotice }));
@@ -1811,6 +1812,12 @@
       if (nextStep) box.appendChild(h('p', { class: 'nextstep', role: 'status', text: nextStep }));
       if (ri) box.appendChild(h('div', { class: 'confnote relcard', role: 'status', id: 'relcard' }, h('strong', { text: ri.title + '. ' }), h('span', { text: ri.text })));
       if (isFac && !isHistory(b)) box.appendChild(h('p', { class: 'note legend', text: 'Green outline = press this one now. Dashed grey with a lock = not available yet.' }));
+      if (isFac && !isHistory(b)) box.appendChild(h('details', { class: 'btnhelp' }, h('summary', { text: 'What do these buttons do?' }), h('ul', null,
+        h('li', null, h('b', { text: 'Mark interview completed / Mark no-show: ' }), 'say what happened in the interview.'),
+        h('li', null, h('b', { text: 'Submit assessment: ' }), 'sends the interviewer\'s score to the company. "Save draft" only keeps it, it does not send it.'),
+        h('li', null, h('b', { text: 'Send to ' + adv + ' for confirmation: ' }), 'asks the ' + adv.toLowerCase() + ' to confirm the result. Wait for their answer.'),
+        h('li', null, h('b', { text: 'Release result: ' }), 'tells the company to e-mail the result to the client. Press it ONCE. The box "Where is this result?" then shows sent, delivered, opened or not delivered.'),
+        h('li', null, h('b', { text: 'Resend Result: ' }), 'sends the e-mail again (use it only if it was NOT DELIVERED or the client lost it).'))));
       box.appendChild(h('div', { class: 'actions' },
         act('Mark interview completed', 'complete_interview', sched), act('Mark no-show', 'mark_no_show', sched),
         act('Interview Not Completed', 'mark_not_completed', sched && Date.parse(b.start) <= Date.now()),
@@ -1901,6 +1908,26 @@
     return h('div', { class: 'card doccard' }, kids);
   }
   // 6: where the assessment is, in the four steps the processing team asked for, then what happened to the e-mail
+  // owner, 15 Dec: one plain answer to "was the result sent, delivered, opened, did it bounce?"
+  function whereCard(b) {
+    if (!b || isHistory(b) || b.status !== 'completed') return null;
+    var ev = b.events || []; var at = {}; ev.forEach(function (e) { if (!at[e.event]) at[e.event] = e.at; });
+    var ri = b.release_info || {}; var rank = { none: 0, draft: 1, submitted: 2, awaiting_advisor: 3, approved: 4, released: 5 }[b.assessment_status] || 0;
+    if (!ri.requested && !ri.released_at && !at.result_email_sent && rank < 5) return null;
+    var f = function (t) { return localDate(t) + ' ' + localTime(t) + ' (Dubai)'; }; var who = b.company === 'RGAB' ? 'counselor' : 'advisor'; var now = Date.now();
+    var tone, head, text, todo = null;
+    var answered = at.result_accepted || at.result_rejected; var delivered = at.result_email_delivered || at.result_opened || answered; var bounced = at.result_email_bounced && !delivered;
+    if (answered) { tone = at.result_accepted ? 'ok' : 'bad'; head = at.result_accepted ? 'The client ACCEPTED' : 'The client DECLINED'; text = 'Answered on ' + f(answered) + '. Nothing more to do here.'; }
+    else if (bounced) { tone = 'bad'; head = 'NOT DELIVERED: the e-mail bounced'; text = 'It did not reach the client (' + f(at.result_email_bounced) + ').'; todo = 'What to do: ask the ' + who + ' for the client\'s correct e-mail or WhatsApp, then use "Resend Result" in "Sending schedule and company functions" below. Tell the ' + who + ' so they call the client.'; }
+    else if (at.result_opened) { tone = 'warn'; head = 'Opened, no answer yet'; text = 'The client opened the result on ' + f(at.result_opened) + ' but has not accepted or declined.' + (at.result_email_sent && now - Date.parse(at.result_email_sent) > 7 * 86400000 ? ' It is more than 7 days: the ' + who + ' should call the client.' : ''); }
+    else if (delivered) { tone = 'warn'; head = 'Delivered, not opened yet'; text = 'The e-mail reached the client on ' + f(at.result_email_delivered) + '. The client has not opened it.' + (now - Date.parse(at.result_email_delivered) > 2 * 86400000 ? ' It is over 2 days: ask the ' + who + ' to message the client.' : ''); }
+    else if (at.result_email_sent) { tone = 'warn'; head = 'E-mail SENT, delivery not confirmed yet'; text = 'The e-mail went out on ' + f(at.result_email_sent) + '. ' + b.company + ' has not yet said whether it arrived.' + (now - Date.parse(at.result_email_sent) > 24 * 3600000 ? ' More than a day with no delivery report: tell the owner.' : ''); }
+    else if (ri.released_at) { tone = 'warn'; head = 'Released, e-mail not reported yet'; text = 'Released on ' + f(ri.released_at) + '. ' + b.company + ' has not reported the e-mail sent.' + (now - Date.parse(ri.released_at) > 26 * 3600000 ? ' It is over a day: tell the owner.' : ''); }
+    else if (ri.requested) { tone = 'warn'; head = 'Release pressed, e-mail not sent yet'; text = 'You pressed Release on ' + f(ri.last_requested_at) + '. ' + (ri.scheduled_for ? (Date.parse(ri.scheduled_for) > now ? 'The e-mail goes out about ' + f(ri.scheduled_for) + '.' : 'The e-mail was due ' + f(ri.scheduled_for) + '.') : '') + ' Do not press Release again.'; if (ri.scheduled_for && now - Date.parse(ri.scheduled_for) > 3 * 3600000) todo = 'It is more than 3 hours late: tell the owner.'; }
+    else return null;
+    return h('div', { class: 'card wherecard ' + tone, role: 'status', id: 'wherecard' }, h('h3', { text: 'Where is this result?' }), h('p', { class: 'whead', text: head }), h('p', { text: text }), todo ? h('p', { class: 'err', text: todo }) : null,
+      h('p', { class: 'note', text: 'Stages: released, e-mail sent, delivered, opened, client answered. See the full list under "Assessment tracking" below.' }));
+  }
   function trackingCard(b) {
     if (!b || (b.status !== 'completed' && (!b.assessment_status || b.assessment_status === 'none'))) return null;
     var ev = b.events || []; var at = {};
