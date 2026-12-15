@@ -892,6 +892,14 @@
         return h('li', null, h('span', { class: 'workflow-overview-number', 'aria-hidden': 'true', text: ('0' + (index + 1)).slice(-2) }), h('span', { text: label }));
       })), message);
   }
+  // owner, 15 Dec: when the release was pressed, how many times, and when the e-mail goes / went
+  function relInfo(b) {
+    var r = b && b.release_info; if (!r || (!r.requested && !r.released_at)) return null; var fmt = function (t) { return localDate(t) + ' ' + localTime(t) + ' (Dubai)'; };
+    var co = b.company; var times = r.requested > 1 ? ' (pressed ' + r.requested + ' times)' : '';
+    if (r.released_at) return { done: true, pending: false, tone: 'sc-ok', title: 'Result released and e-mailed', text: co + ' reported the release on ' + fmt(r.released_at) + (r.requested ? '. Release was pressed at ' + fmt(r.last_requested_at) + times : '') + '. Do not release it again.' };
+    var when = r.scheduled_for ? Date.parse(r.scheduled_for) : 0;
+    return { done: false, pending: true, tone: 'sc-warn', title: 'Release already requested', text: 'You pressed Release at ' + fmt(r.last_requested_at) + times + '. ' + (when ? (when > Date.now() ? 'The e-mail is scheduled for ' + fmt(r.scheduled_for) + '.' : 'The e-mail was due at ' + fmt(r.scheduled_for) + '.') : '') + ' ' + co + ' has not yet reported it sent. Press "Refresh company details" to check. Do not press Release again.' };
+  }
   // the company says this result e-mail was already sent (for example from its own queue before the Command Center took over): releasing again could send a second e-mail
   function mailAlreadySent(dr) {
     var s = dr && dr.workspace && dr.workspace.result_email ? String(dr.workspace.result_email.state || '').toLowerCase() : '';
@@ -1799,7 +1807,9 @@
         : as === 'approved' ? 'The ' + adv + ' confirmed. Next step: press "Release result".'
         : as === 'released' ? 'The result was released to ' + b.company + '. Check the sending schedule below and Results sent for sending and delivery reports. Do not release it again.' : '';
       nextAction = sched ? 'complete_interview' : as === 'none' ? 'submit' : as === 'draft' ? 'submit' : as === 'submitted' ? 'request_advisor_confirmation' : as === 'approved' ? 'release' : '';
+      var ri = relInfo(b); if (ri && as !== 'awaiting_advisor') nextStep = ri.done ? 'The result was released. Nothing more to press.' : 'The release is already requested. Wait for ' + b.company + ' to report the e-mail sent. Do not press Release again.';
       if (nextStep) box.appendChild(h('p', { class: 'nextstep', role: 'status', text: nextStep }));
+      if (ri) box.appendChild(h('div', { class: 'confnote relcard', role: 'status', id: 'relcard' }, h('strong', { text: ri.title + '. ' }), h('span', { text: ri.text })));
       if (isFac && !isHistory(b)) box.appendChild(h('p', { class: 'note legend', text: 'Green outline = press this one now. Dashed grey with a lock = not available yet.' }));
       box.appendChild(h('div', { class: 'actions' },
         act('Mark interview completed', 'complete_interview', sched), act('Mark no-show', 'mark_no_show', sched),
@@ -1807,7 +1817,7 @@
         (dr.grading && dr.grading.supports_draft === false) ? null : act('Save assessment draft', 'save_draft', done && b.assessment_status === 'none' && !lockedByOther && !(gate && !gate.scored)),
         act('Submit assessment', 'submit', done && !lockedByOther && !(gate && !gate.checked) && (b.assessment_status === 'draft' || (!!dr.grading && b.assessment_status === 'none'))),
         act('Send to ' + adv + ' for confirmation', 'request_advisor_confirmation', done && b.assessment_status === 'submitted'),
-        h('button', { class: 'btn' + ((done && b.assessment_status === 'approved' && !dr.seeded && !mailAlreadySent(dr)) ? ' next' : ' locked'), type: 'button', id: 'release-btn', text: 'Release result', disabled: !(done && b.assessment_status === 'approved') || !!dr.seeded || mailAlreadySent(dr), title: (done && b.assessment_status === 'approved') ? '' : 'Not available yet. See "Next step" above the buttons.', onclick: function () { confirmRelease(b, msg); } })));
+        h('button', { class: 'btn' + ((done && b.assessment_status === 'approved' && !dr.seeded && !mailAlreadySent(dr) && !(ri && (ri.pending || ri.done))) ? ' next' : ' locked'), type: 'button', id: 'release-btn', text: 'Release result', disabled: !(done && b.assessment_status === 'approved') || !!dr.seeded || mailAlreadySent(dr) || !!(ri && (ri.pending || ri.done)), title: ri && (ri.pending || ri.done) ? ri.title : (done && b.assessment_status === 'approved') ? '' : 'Not available yet. See "Next step" above the buttons.', onclick: function () { confirmRelease(b, msg); } })));
       box.appendChild(flagsCard(b, dr, adv, msg));
     } else box.appendChild(h('p', { class: 'note', text: 'Read-only access (' + state.user.role + ').' }));
     var trk = trackingCard(b); if (trk && !isHistory(b)) box.appendChild(trk);
@@ -2789,13 +2799,13 @@
     }
     var st = staffSteps(b, dr); if (!st) return null; var adv = b.company === 'RGAB' ? 'Counselor' : 'advisor'; var msg = h('p', { class: 'err', role: 'alert' });
     var card = h('div', { class: 'card stepscard' }, h('h3', { text: 'What to do, step by step' }));
-    var done = [st.held, st.scored, st.checked, st.rank >= 2, st.rank >= 3, st.rank >= 5]; var now = done.indexOf(false);
+    var rinfo = relInfo(b); var done = [st.held, st.scored, st.checked, st.rank >= 2, st.rank >= 3, st.rank >= 5 || !!(rinfo && (rinfo.pending || rinfo.done) && st.rank >= 4)]; var now = done.indexOf(false);
     var boxes = [stepBox(1, st.held ? 'The interview took place' : 'What happened in the interview?', st.held ? 'Marked completed.' : 'Press one, after the interview time.'),
       stepBox(2, 'Get the score', st.score ? 'The interviewer has sent the score.' : st.tk && st.tk.status === 'approved' ? 'You took over the scoring. Enter the grades in the grading form below.' : st.boss ? 'No score from the interviewer yet. As Super Admin you may enter the grades yourself.' : 'The interviewer gives the score. If the interviewer cannot, press "Take over scoring" and write why.'),
       stepBox(3, 'Check the score and note', 'Read the grades and the note below, correct them if needed, then confirm.'),
       stepBox(4, 'Submit the assessment', 'Press "Submit assessment" below.'),
       stepBox(5, 'Send to the ' + adv + ' for confirmation', 'Press "Send to ' + adv + ' for confirmation" below, then wait for the answer.'),
-      stepBox(6, 'Release the result', 'Opens when the ' + adv + ' has confirmed.')];
+      stepBox(6, 'Release the result', rinfo ? (rinfo.done ? rinfo.text : rinfo.text) : 'Opens when the ' + adv + ' has confirmed.')];
     var notYet = now === 0 && Date.parse(b.start) > Date.now();
     boxes.forEach(function (bx, i) { stepSet(bx, done[i] ? 'done' : i === now && !notYet ? 'now' : 'wait', i === 0 && notYet ? 'Not yet. The interview is on ' + localDate(b.start) + ' at ' + localTime(b.start) + ' (Dubai). The choices appear then.' : 'Finish step ' + (now + 1) + ' first.'); card.appendChild(bx); });
     function toButton(i, action, label) { boxes[i].appendChild(h('button', { class: 'btn', type: 'button', text: label, onclick: function () { var x = document.querySelector('.drawer [data-action="' + action + '"]') || document.querySelector('.drawer #' + action); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; } })); }
