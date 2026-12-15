@@ -1040,21 +1040,42 @@
     var bar = h('div', { class: 'toolbar' }, companyFilter(), h('button', { class: 'btn secondary', type: 'button', text: 'Refresh', onclick: function () { refreshTab(); } }));
     if (!data) return h('div', null, bar, h('p', { class: 'note', text: 'Loading...' }));
     var msg = h('p', { class: 'err', id: 'listmsg' });
-    return h('div', null, bar, msg, data.sections.map(function (sec) {
+    var who = function (sec) { return sec.company === 'RGAB' ? 'counselor' : 'advisor'; };
+    var help = name === 'offers' ? h('div', { class: 'confnote' }, h('strong', { text: 'What this page is: ' }), h('span', { text: 'job offers that the companies are following up with clients. A row with buttons needs you; a row without buttons is finished or waiting on someone else.' })) :
+      h('div', { class: 'confnote' }, h('strong', { text: 'What this page is: ' }), h('span', { text: 'before an interview, the advisor (RGOS) or immigration counselor (RGAB) must confirm the client\'s details are right. Yellow box = you must act. Green box = already done, nothing to do.' }),
+        h('ul', { class: 'legend' },
+          h('li', null, h('b', { text: 'Confirmed: ' }), 'the ' + 'advisor or counselor checked the details. Done.'),
+          h('li', null, h('b', { text: 'Waiting for the advisor/counselor: ' }), 'we asked, no answer yet. If the interview time is near or already past, press "Ask again" or change the person.'),
+          h('li', null, h('b', { text: 'Details changed: ' }), 'the client\'s details were edited after the confirmation, so it must be confirmed again.'),
+          h('li', null, h('b', { text: 'Ask again: ' }), 'sends the request again to the same person.'), h('li', null, h('b', { text: 'Cancel request: ' }), 'withdraws the request; nothing more is asked.'),
+          h('li', null, h('b', { text: 'Change advisor/counselor: ' }), 'sends the request to someone else.'), h('li', null, h('b', { text: 'Return to advisor/counselor: ' }), 'gives the booking back to the person who made it, to fix.')));
+    return h('div', null, bar, help, msg, data.sections.map(function (sec) {
       var head = h('h2', null, companyBadge(sec.company), ' ' + (sec.title || title) + ' (' + sec.company + ')');
-      if (sec.error) return h('div', { class: 'card' }, head, h('p', { class: 'note', text: sec.code === 'outside_hours' ? sec.company + ' shows this list to you only from 10:00 AM to 10:00 PM Dubai time.' : sec.error === 'unavailable' ? sec.company + ' did not answer just now. It will try again by itself; if it stays like this, tell the owner.' : sec.error === 'forbidden' ? sec.company + ' did not allow this list for your account. Tell the owner.' : sec.error === 'no_identity' ? 'Your ' + sec.company + ' account is not linked yet. Tell the owner.' : sec.company + ' has not switched this on yet.' }));
-      return h('div', { class: 'card scroll-x' }, head, sec.note ? h('p', { class: 'note', text: sec.note }) : null,
-        sec.rows.length ? h('table', null, h('thead', null, h('tr', null, sec.columns.map(function (c) { return h('th', { text: c.label }); }).concat([h('th', { text: '' })]))),
-          h('tbody', null, sec.rows.map(function (r) {
-            return h('tr', null, sec.columns.map(function (c) { return h('td', { text: r.cells[c.id] || '' }); }).concat([h('td', null, r.actions.map(function (a) {
+      if (sec.error) return h('div', { class: 'card' }, head, h('p', { class: 'note', text: sec.code === 'outside_hours' ? sec.company + ' shows this list to you only from 10:00 AM to 10:00 PM Dubai time.' : sec.error === 'unavailable' ? sec.company + ' did not answer just now, so this list is not shown. Press Refresh above in a minute. If it still does not show, tell the owner.' : sec.error === 'forbidden' ? sec.company + ' did not allow this list for your account. Tell the owner.' : sec.error === 'no_identity' ? 'Your ' + sec.company + ' account is not linked yet. Tell the owner.' : sec.company + ' has not switched this on yet.' }));
+      // owner, 15 Dec: what needs an answer first; what is already done is folded away
+      var need = sec.rows.filter(function (r) { return r.actions && r.actions.length; }); var done = sec.rows.filter(function (r) { return !(r.actions && r.actions.length); });
+      var key = name + sec.company; var open = !!(state.listDone || {})[key];
+      function table(rows, withActions) {
+        return h('div', { class: 'scroll-x' }, h('table', null, h('thead', null, h('tr', null, sec.columns.map(function (c) { return h('th', { text: c.label }); }).concat(withActions ? [h('th', { text: 'What to do' })] : []))),
+          h('tbody', null, rows.map(function (r) {
+            var cells = sec.columns.map(function (c) { return h('td', { text: r.cells[c.id] || '' }); });
+            if (withActions) cells.push(h('td', null, r.actions.map(function (a) {
               return h('button', { class: 'btn secondary', type: 'button', text: a.label, onclick: function () {
                 askDialog({ title: a.label, text: a.confirm || '', kind: a.kind, choices: a.choices, reasonLabel: a.reason_label }).then(function (params) {
                   if (!params) return; msg.textContent = '';
                   return api('POST', '/ui/api/lists/' + name + '/action', { company: sec.company, row_id: r.id, action: a.id, params: params }).then(function () { return refreshTab(); }).catch(function (x) { msg.textContent = x.message; });
                 });
               } });
-            }))]));
-          }))) : h('p', { class: 'note', text: 'Nothing here.' }));
+            })));
+            return h('tr', null, cells);
+          }))));
+      }
+      return h('div', { class: 'card' }, head, sec.note ? h('p', { class: 'note', text: sec.note }) : null,
+        h('div', { class: 'listsum' }, h('span', { class: 'sctile ' + (need.length ? 'sc-warn' : 'sc-ok') }, h('span', { class: 'num', text: String(need.length) }), h('span', { class: 'lbl', text: need.length ? 'need you to act' : 'nothing needs you' })),
+          h('span', { class: 'sctile sc-ok' }, h('span', { class: 'num', text: String(done.length) }), h('span', { class: 'lbl', text: 'already done' }))),
+        need.length ? h('div', { class: 'scsec sc-warn' }, h('h3', { text: 'Needs you now' }), table(need, true)) : h('p', { class: 'note', text: 'Nothing waiting for you here.' }),
+        done.length ? h('button', { class: 'btn secondary', type: 'button', text: open ? 'Hide the ' + done.length + ' already done' : 'Show the ' + done.length + ' already done', onclick: function () { state.listDone = state.listDone || {}; state.listDone[key] = !open; renderMain(); } }) : null,
+        done.length && open ? h('div', { class: 'scsec sc-ok' }, h('h3', { text: 'Already done (nothing to do)' }), table(done, false)) : null);
     }));
   }
   // a gated (mandatory) notice covers the screen until the person presses "Got it"
