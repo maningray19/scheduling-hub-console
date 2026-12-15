@@ -2970,16 +2970,46 @@
     }, 5000);
   }
   function ivAdvisor(r) { return h('span', { class: 'ivadv' }, h('small', { text: r.company === 'RGAB' ? 'Counselor' : 'Advisor' }), h('span', { text: r.advisor_name || 'Name not yet received' })); }
+  // owner, 15 Dec: one clear list, grouped by what has to happen, oldest interview first inside each group
+  var SC_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; var SC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function scDay(iso) { var d = new Date(Date.parse(iso) + 4 * 3600000); return SC_DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + SC_MONTHS[d.getUTCMonth()]; }
+  var SC_GROUPS = [
+    ['passed', 'Passed: ready to submit', 'sc-ok', 'Open it, check the grades, press "Submit assessment".'],
+    ['confirm', 'Confirm the final result', 'sc-warn', 'The new score after the video CV is saved. Open it and press Confirm.'],
+    ['rescore', 'Video CV is in: score again', 'sc-warn', 'Open it, watch the video CV, save the new score.'],
+    ['waiting', 'Below pass mark: waiting for the video CV', 'sc-bad', 'The advisor or counselor must get the video CV. Nothing goes to the client yet.'],
+    ['done', 'Video CV review finished: ready to submit', 'sc-ok', 'The final result is confirmed. Open it and press "Submit assessment".']];
   function scoresTab() {
     var rows = Array.isArray(state.tabData.scores) ? state.tabData.scores : [];
     var live = Array.isArray(state.tabData.editing) ? state.tabData.editing : [];
-    var card = h('div', { class: 'card ivlist' }, live.length ? h('div', { class: 'banner lockbanner', role: 'status' }, h('strong', { text: 'Being scored now: ' }), live.map(function (x) { return h('span', { class: 'lockitem' }, (x.client_name || 'An interview') + ' (' + x.company + ') by ' + (x.role === 'interviewer' ? 'the interviewer' : x.by) + ' since ' + fmt12(x.since) + '  '); })) : null, h('h2', { text: 'Interviewer scores' }), h('p', { class: 'note', text: 'Scores the interviewer has submitted that are not yet sent to the company. Open one to review, edit, and submit it through the usual form. Then release the result as always.' }));
-    var asks = Array.isArray(state.tabData.takeovers) ? state.tabData.takeovers : [];
-    asks.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - ' + r.by + ' asks to take over: ' + r.reason })), ivAdvisor(r), chip('Take-over', 'warn'), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
-    var holds = Array.isArray(state.tabData.holds) ? state.tabData.holds : [];
-    holds.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - Below pass mark (' + r.total + '): ' + (r.stage === 'confirm' ? 'new score saved, open and press Confirm' : r.stage === 'rescore' ? 'video CV is in, score again' : 'waiting for the video CV' + (r.notified ? '' : ' - tell the ' + (r.company === 'RGAB' ? 'counselor' : 'advisor') + ' yourself')) })), ivAdvisor(r), chip(r.stage === 'confirm' ? 'Confirm' : r.stage === 'rescore' ? 'Score again' : 'Video CV', 'warn'), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
-    if (!rows.length && !asks.length && !holds.length) card.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
-    rows.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: localDate(r.start).slice(5) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' })), ivAdvisor(r), chip('Total ' + r.total, ''), r.edited ? chip('Edited', 'warn') : null, r.unseen ? chip('New', 'warn') : null, h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
+    var holds = Array.isArray(state.tabData.holds) ? state.tabData.holds : []; var asks = Array.isArray(state.tabData.takeovers) ? state.tabData.takeovers : [];
+    var by = {}; var all = [];
+    rows.forEach(function (r) { by[r.booking_id] = Object.assign({}, r); });
+    holds.forEach(function (r) { by[r.booking_id] = Object.assign({}, by[r.booking_id] || {}, r, { hold: r.stage }); });
+    Object.keys(by).forEach(function (k) { var r = by[k]; r.group = r.hold ? (r.hold === 'confirm' ? 'confirm' : r.hold === 'rescore' ? 'rescore' : 'waiting') : Number(r.total) >= 75 ? 'passed' : 'done'; all.push(r); });
+    all.sort(function (a, b) { return Date.parse(a.start) - Date.parse(b.start); });
+    var pick = state.scGroup || ''; var counts = {}; SC_GROUPS.forEach(function (g) { counts[g[0]] = all.filter(function (r) { return r.group === g[0]; }).length; });
+    var card = h('div', { class: 'card ivlist scores' }, live.length ? h('div', { class: 'banner lockbanner', role: 'status' }, h('strong', { text: 'Being scored now: ' }), live.map(function (x) { return h('span', { class: 'lockitem' }, (x.client_name || 'An interview') + ' (' + x.company + ') by ' + (x.role === 'interviewer' ? 'the interviewer' : x.by) + ' since ' + fmt12(x.since) + '  '); })) : null,
+      h('h2', { text: 'Interviewer scores' }), h('p', { class: 'note', text: 'Scores the interviewer has sent that are not yet sent to the company. 75 or more passes; 50 to 74 is On Hold; below 50 is Failed. Tap a box to show only that group.' }));
+    card.appendChild(h('div', { class: 'scsum' }, SC_GROUPS.filter(function (g) { return counts[g[0]] > 0 || pick === g[0]; }).map(function (g) {
+      return h('button', { class: 'sctile ' + g[2] + (pick === g[0] ? ' on' : ''), type: 'button', 'data-group': g[0], 'aria-pressed': String(pick === g[0]), onclick: function () { state.scGroup = pick === g[0] ? '' : g[0]; renderMain(); } },
+        h('span', { class: 'num', text: String(counts[g[0]]) }), h('span', { class: 'lbl', text: g[1] }));
+    })));
+    asks.forEach(function (r) { card.appendChild(h('div', { class: 'ivrow' }, h('span', { class: 'ivt', text: scDay(r.start) + ' ' + fmt12(r.start) }), h('span', { class: 'ivwho' }, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' }), h('span', { class: 'note', text: ' - ' + r.by + ' took over: ' + r.reason })), ivAdvisor(r), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } }))); });
+    if (!all.length && !asks.length) card.appendChild(h('p', { class: 'note', text: 'Nothing waiting.' }));
+    SC_GROUPS.forEach(function (g) {
+      var list = all.filter(function (r) { return r.group === g[0]; }); if (!list.length || (pick && pick !== g[0])) return;
+      var sec = h('section', { class: 'scsec ' + g[2], 'data-group': g[0] }, h('h3', null, g[1] + ' ', h('span', { class: 'scn', text: String(list.length) })), h('p', { class: 'note', text: g[3] }));
+      list.forEach(function (r) {
+        var word = ivResultWord(Number(r.total), 100); var tone = word === 'Passed' ? 'sc-ok' : word === 'On Hold' ? 'sc-warn' : 'sc-bad';
+        sec.appendChild(h('div', { class: 'scrow' },
+          h('span', { class: 'scwhen' }, h('strong', { text: scDay(r.start) }), h('small', { text: fmt12(r.start) })),
+          h('span', { class: 'scscore ' + tone }, h('b', { text: String(r.total) }), h('small', { text: word })),
+          h('span', { class: 'scwho' }, h('span', null, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' })), r.edited ? chip('Edited', 'warn') : null, r.unseen ? chip('New', 'warn') : null, r.hold === 'waiting' && !r.notified ? chip('Tell the ' + (r.company === 'RGAB' ? 'counselor' : 'advisor'), 'warn') : null),
+          ivAdvisor(r), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } })));
+      });
+      card.appendChild(sec);
+    });
     return card;
   }
   function pollScores() {
