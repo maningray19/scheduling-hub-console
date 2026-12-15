@@ -31,7 +31,7 @@
   }
   function toastFor(method, path) {
     if (method === 'GET' || /\/ui\/api\/(login|logout)$/.test(path) || /\/notifications\/[0-9]+\/read$/.test(path) || /\/operational-issues\/[a-f0-9-]{36}\/read$/.test(path)) return null;
-    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/(score|draft)$/.test(path) || /\/interviewer-score\/edit$/.test(path) || /\/ui\/api\/(company\/work|attendance)$/.test(path)) return null;   // these show their own message
+    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/(score|draft)$/.test(path) || /\/interviewer-score\/edit$/.test(path) || /\/ui\/api\/(company\/work|attendance|presence-conflicts\/seen)$/.test(path)) return null;   // these show their own message
     if (/\/release/.test(path)) return 'Result released';
     if (/\/action$/.test(path)) return 'Interview updated';
     if (/controls\/freeze/.test(path)) return 'Emergency freeze is ON';
@@ -1534,16 +1534,25 @@
     (data.by_country || []).forEach(function (r) { add('By country applied', r.company, r.country, r); });
     return downloadCsv('interview-report_' + f.from + '_to_' + f.to + (f.company ? '_' + f.company : '') + '.csv', rows, 'interview_report');
   }
-  function conflictsTab() {
+  function conflictsTab() {   // owner, 15 Dec: a record only; recent first, the old ones folded away
     var rows = Array.isArray(state.tabData.conflicts) ? state.tabData.conflicts : [];
-    var scopeText = { other_company: 'Already in the other company', active_booking: 'Active booking in the other company', same_company: 'Already booked in the same company' };
-    return h('div', { class: 'card' }, h('h2', { text: 'Client conflicts' }),
-      h('p', { class: 'note', text: 'Each row is a booking the core refused because the same client already has an interview. The employee only saw "This booking cannot be made. Please contact the Super Admin." Details here are for the facilitator and the owner only; decide with the companies outside this screen.' }),
-      rows.length ? h('table', null, h('thead', null, h('tr', null, ['When', 'Refused in', 'What was tried', 'Why', 'Held by', 'Interview date', 'Status', 'Adviser', 'Interviewer'].map(function (x) { return h('th', { text: x }); }))),
-        h('tbody', null, rows.map(function (r) {
-          return h('tr', null, h('td', { text: new Date(Date.parse(r.at) + 4 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' Dubai' }), h('td', null, companyBadge(r.refusing_company)), h('td', { text: r.op || '' }), h('td', { text: scopeText[r.scope] || r.scope || '' }),
-            h('td', null, r.holder_company ? companyBadge(r.holder_company) : null), h('td', { text: r.holder_date || '' }), h('td', { text: r.holder_status || '' }), h('td', { text: r.holder_adviser || '' }), h('td', { text: r.holder_interviewer || '' }));
-        }))) : h('p', { class: 'note', text: 'No refusals recorded.' }));
+    var scopeText = { other_company: 'The client is already with the other company', active_booking: 'The client has an active booking in the other company', same_company: 'The client already has an interview in the same company' };
+    var opText = { hold: 'Tried to book', check: 'Checked before booking' };
+    var cutoff = Date.now() - 14 * 86400000; var recent = rows.filter(function (r) { return Date.parse(r.at) >= cutoff; }); var older = rows.filter(function (r) { return Date.parse(r.at) < cutoff; });
+    var shown = state.confOld ? rows : recent;
+    function when(iso) { return scDay(iso) + ', ' + fmt12(iso); }
+    var card = h('div', { class: 'card' }, h('h2', { text: 'Client conflicts' }),
+      h('div', { class: 'confnote', role: 'status' }, h('strong', { text: 'Nothing here needs an answer. ' }), h('span', { text: 'This is only a record of bookings the system stopped because the client already has an interview. When an employee asks for an exception, it appears under Client exceptions, and that is where a decision is needed.' })),
+      h('p', { class: 'note', text: 'The employee only saw "This booking cannot be made. Please contact the Super Admin." Details here are for the facilitator and the owner only.' }));
+    if (!rows.length) { card.appendChild(h('p', { class: 'note', text: 'No refusals recorded.' })); return card; }
+    card.appendChild(h('p', { class: 'note', id: 'conf-count', text: recent.length ? 'Showing the last 14 days: ' + recent.length + (recent.length === 1 ? ' record.' : ' records.') : 'Nothing in the last 14 days.' }));
+    if (shown.length) card.appendChild(h('div', { class: 'scroll-x' }, h('table', null, h('thead', null, h('tr', null, ['When', 'Tried in', 'What happened', 'Why', 'Client is with', 'Interview date', 'Adviser'].map(function (x) { return h('th', { text: x }); }))),
+      h('tbody', null, shown.map(function (r) {
+        return h('tr', null, h('td', { text: when(r.at) }), h('td', null, companyBadge(r.refusing_company)), h('td', { text: opText[r.op] || r.op || '' }), h('td', { text: scopeText[r.scope] || r.scope || '' }),
+          h('td', null, r.holder_company ? companyBadge(r.holder_company) : null), h('td', { text: r.holder_date || '' }), h('td', { text: r.holder_adviser || '' }));
+      })))));
+    if (older.length) card.appendChild(h('button', { class: 'btn secondary', type: 'button', id: 'conf-old', text: state.confOld ? 'Hide the older records' : 'Show the older records (' + older.length + ')', onclick: function () { state.confOld = !state.confOld; renderMain(); } }));
+    return card;
   }
   function linksTab() {
     var l = state.tabData.links || { identities: [], requests: [] }; var msg = h('p', { class: 'err', id: 'linkmsg' });
