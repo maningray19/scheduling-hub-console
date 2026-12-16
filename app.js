@@ -918,6 +918,16 @@
     return { done: false, pending: true, tone: 'sc-warn', title: 'Release already requested', text: 'You pressed Release at ' + fmt(r.last_requested_at) + times + '. ' + (when ? (when > Date.now() ? 'The e-mail is scheduled for ' + fmt(r.scheduled_for) + '.' : 'The e-mail was due at ' + fmt(r.scheduled_for) + '.') : '') + ' ' + co + ' has not yet reported it sent. Press "Refresh company details" to check. Do not press Release again.' };
   }
   // the company says this result e-mail was already sent (for example from its own queue before the Command Center took over): releasing again could send a second e-mail
+  function resultReleaseState(b, dr) {
+    var who = b.company === 'RGAB' ? 'Counselor' : 'Advisor';
+    var info = typeof relInfo === 'function' ? relInfo(b) : null;
+    if (dr.seeded) return { ready: false, text: 'Checking ' + who + ' confirmation and release status…' };
+    if (info) return { ready: false, text: info.text };
+    if (mailAlreadySent(dr)) return { ready: false, text: b.company + ' already reports the result e-mail sent.' };
+    if (b.status !== 'completed') return { ready: false, text: 'The interview must be completed before release.' };
+    if (b.assessment_status !== 'approved') return { ready: false, text: 'Waiting for ' + who + ' confirmation.' };
+    return { ready: true, text: 'The ' + who + ' confirmed. You can release the result now.' };
+  }
   function mailAlreadySent(dr) {
     var s = dr && dr.workspace && dr.workspace.result_email ? String(dr.workspace.result_email.state || '').toLowerCase() : '';
     return ['sent', 'delivered', 'opened', 'accepted', 'rejected'].indexOf(s) >= 0;
@@ -1822,7 +1832,7 @@
         : as === 'draft' ? 'Next step: check the grades (they are kept) and the note, then press "Submit assessment". "Send to ' + adv + ' for confirmation" turns on after you submit.'
         : as === 'submitted' ? 'Next step: press "Send to ' + adv + ' for confirmation".'
         : as === 'awaiting_advisor' ? 'Sent. Now waiting for the ' + adv + ' to confirm. Nothing to press until the ' + adv + ' answers; "Release result" turns on after that.'
-        : as === 'approved' ? 'The ' + adv + ' confirmed. Next step: press "Release result".'
+        : as === 'approved' ? resultReleaseState(b, dr).text
         : as === 'released' ? 'The result was released to ' + b.company + '. Check the sending schedule below and Results sent for sending and delivery reports. Do not release it again.' : '';
       nextAction = sched ? 'complete_interview' : as === 'none' ? 'submit' : as === 'draft' ? 'submit' : as === 'submitted' ? 'request_advisor_confirmation' : as === 'approved' ? 'release' : '';
       var ri = relInfo(b); if (ri && as !== 'awaiting_advisor') nextStep = ri.done ? 'The result was released. Nothing more to press.' : 'The release is already requested. Wait for ' + b.company + ' to report the e-mail sent. Do not press Release again.';
@@ -1841,7 +1851,7 @@
         (dr.grading && dr.grading.supports_draft === false) ? null : act('Save assessment draft', 'save_draft', done && b.assessment_status === 'none' && !lockedByOther && !(gate && !gate.scored)),
         act('Submit assessment', 'submit', done && !lockedByOther && !(gate && !gate.checked) && (b.assessment_status === 'draft' || (!!dr.grading && b.assessment_status === 'none'))),
         act('Send to ' + adv + ' for confirmation', 'request_advisor_confirmation', done && b.assessment_status === 'submitted'),
-        h('button', { class: 'btn' + ((done && b.assessment_status === 'approved' && !dr.seeded && !mailAlreadySent(dr) && !(ri && (ri.pending || ri.done))) ? ' next' : ' locked'), type: 'button', id: 'release-btn', text: 'Release result', disabled: !(done && b.assessment_status === 'approved') || !!dr.seeded || mailAlreadySent(dr) || !!(ri && (ri.pending || ri.done)), title: ri && (ri.pending || ri.done) ? ri.title : (done && b.assessment_status === 'approved') ? '' : 'Not available yet. See "Next step" above the buttons.', onclick: function () { confirmRelease(b, msg); } })));
+        h('button', { class: 'btn' + (resultReleaseState(b, dr).ready ? ' next' : ' locked'), type: 'button', id: 'release-btn', text: 'Release result', disabled: !resultReleaseState(b, dr).ready, title: resultReleaseState(b, dr).text, onclick: function () { confirmRelease(b, msg); } })));
       box.appendChild(flagsCard(b, dr, adv, msg));
     } else box.appendChild(h('p', { class: 'note', text: 'Read-only access (' + state.user.role + ').' }));
     var trk = trackingCard(b); if (trk && !isHistory(b)) box.appendChild(trk);
@@ -2241,6 +2251,29 @@
     live.revision = ''; live.fingerprint = ''; live.items = []; live.unread = 0; live.dirty = false; live.drawerPending = false;
     var dialog = document.getElementById('notifications-dialog'); if (dialog) { dialog.close(); dialog.remove(); }
   }
+  function isReleaseApproval(item) {
+    return item.event === 'assessment_status' && item.assessment_status === 'approved';
+  }
+  function refreshDrawerOnApproval(items, previous) {
+    var dr = state.drawer;
+    if (!dr || !dr.b || dr.seeded || dr.refreshing || dr.b.assessment_status !== 'awaiting_advisor' ||
+        document.querySelector('dialog[open]')) return;
+    var active = document.activeElement;
+    if (active && (active.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(active.tagName))) return;
+    var fresh = items.some(function (item) {
+      return item.booking_id === dr.id && isReleaseApproval(item) &&
+        !previous.some(function (old) { return old.id === item.id && isReleaseApproval(old); });
+    });
+    if (!fresh) return;
+    dr.refreshing = true;
+    api('GET', '/ui/api/booking/' + dr.id).then(function (booking) {
+      if (state.drawer !== dr || booking.assessment_status !== 'approved') return;
+      dr.b = booking;
+      live.drawerPending = false;
+      softRender();
+      updateLiveButton();
+    }).catch(function () {}).finally(function () { dr.refreshing = false; });
+  }
   function liveSafe() {
     var active = document.activeElement; var video = document.querySelector('video');
     return !!state.user && document.visibilityState === 'visible' && !state.drawer && !document.body.classList.contains('touring') && !document.querySelector('dialog[open], .gate') && !(active && (active.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(active.tagName) || (active.closest && active.closest('#main')))) && !(video && !video.paused && !video.ended);
@@ -2329,9 +2362,11 @@
         if (!snapshot || !/^[0-9a-f]{32}$/.test(snapshot.revision) || !Array.isArray(snapshot.items)) throw new Error('Updates temporarily unavailable');
         var fingerprint = JSON.stringify(snapshot.items.map(function (item) { return [item.id, item.booking_id, item.company, item.event, item.at, item.start, item.end, item.status, item.assessment_status, item.disposition_code, item.record_type, item.kind, item.issue_id]; }).sort(function (a, b) { return String(a[0]).localeCompare(String(b[0])); }));
         var changed = live.fingerprint && live.fingerprint !== fingerprint;
+        var previousItems = live.items;
         live.fingerprint = fingerprint;
         live.revision = snapshot.revision; live.items = snapshot.items; live.unread = Math.max(0, Number(snapshot.unread) || 0); live.failures = 0; live.status = 'Live updates connected';
         if (changed) { calEpoch++; calCache = []; resCache = {}; live.dirty = true; if (state.drawer) live.drawerPending = true; }
+        if (changed) refreshDrawerOnApproval(snapshot.items, previousItems);
         updateLiveButton(); flushLiveRefresh();
       }).catch(function (error) {
         if (!current()) return;
@@ -2410,7 +2445,7 @@
         var identity = issue && !issue.bookingId ? { client: '', advisor: '' } : notificationIdentity(item);
         var mark = h('button', { class: 'btn secondary', type: 'button', text: item.read ? 'Read' : 'Mark as read', disabled: !!item.read });
         var row = h('article', { class: 'notification-item' + (issue ? ' notification-operational' : '') + (item.read ? ' is-read' : '') },
-          h('div', { class: 'notification-heading' }, ['RGAB', 'RGOS'].indexOf(item.company) >= 0 ? companyBadge(item.company) : null, h('h3', { text: issue ? issue.title : LIVE_LABELS[item.event] || 'Interview updated' })),
+          h('div', { class: 'notification-heading' }, ['RGAB', 'RGOS'].indexOf(item.company) >= 0 ? companyBadge(item.company) : null, h('h3', { text: issue ? issue.title : (isReleaseApproval(item) ? (item.company === 'RGAB' ? 'Counselor' : 'Advisor') + ' confirmed the assessment. Check release status.' : LIVE_LABELS[item.event] || 'Interview updated') })),
           h('p', { class: 'notification-identity', text: identity.client || (issue && !issue.bookingId ? 'Company-level alert; no interview attached.' : 'Details available in interview') }),
           identity.advisor ? h('p', { class: 'note notification-advisor', text: 'Assigned advisor/counselor: ' + identity.advisor }) : null,
           h('p', { class: 'note', text: Number.isFinite(Date.parse(item.at)) ? new Date(item.at).toLocaleString('en-GB', { timeZone: TZ }) + ' Dubai time' : 'Recent interview update' }),
@@ -2847,15 +2882,15 @@
     }
     var st = staffSteps(b, dr); if (!st) return null; var adv = b.company === 'RGAB' ? 'Counselor' : 'advisor'; var msg = h('p', { class: 'err', role: 'alert' });
     var card = h('div', { class: 'card stepscard' }, h('h3', { text: 'What to do, step by step' }));
-    var rinfo = relInfo(b); var done = [st.held, st.scored, st.checked, st.rank >= 2, st.rank >= 3, st.rank >= 5 || !!(rinfo && (rinfo.pending || rinfo.done) && st.rank >= 4)]; var now = done.indexOf(false);
+    var rinfo = relInfo(b); var release = resultReleaseState(b, dr); var done = [st.held, st.scored, st.checked, st.rank >= 2, st.rank >= 3, st.rank >= 5 || !!(rinfo && (rinfo.pending || rinfo.done) && st.rank >= 4)]; var now = done.indexOf(false);
     var boxes = [stepBox(1, st.held ? 'The interview took place' : 'What happened in the interview?', st.held ? 'Marked completed.' : 'Press one, after the interview time.'),
       stepBox(2, 'Get the score', st.score ? 'The interviewer has sent the score.' : st.tk && st.tk.status === 'approved' ? 'You took over the scoring. Enter the grades in the grading form below.' : st.boss ? 'No score from the interviewer yet. As Super Admin you may enter the grades yourself.' : 'The interviewer gives the score. If the interviewer cannot, press "Take over scoring" and write why.'),
       stepBox(3, 'Check the score and note', 'Read the grades and the note below, correct them if needed, then confirm.'),
       stepBox(4, 'Submit the assessment', 'Press "Submit assessment" below.'),
       stepBox(5, 'Send to the ' + adv + ' for confirmation', 'Press "Send to ' + adv + ' for confirmation" below, then wait for the answer.'),
-      stepBox(6, 'Release the result', rinfo ? (rinfo.done ? rinfo.text : rinfo.text) : 'Opens when the ' + adv + ' has confirmed.')];
+      stepBox(6, 'Release the result', st.rank >= 3 ? release.text : 'Opens when the ' + adv + ' has confirmed.')];
     var notYet = now === 0 && Date.parse(b.start) > Date.now();
-    boxes.forEach(function (bx, i) { stepSet(bx, done[i] ? 'done' : i === now && !notYet ? 'now' : 'wait', i === 0 && notYet ? 'Not yet. The interview is on ' + localDate(b.start) + ' at ' + localTime(b.start) + ' (Dubai). The choices appear then.' : 'Finish step ' + (now + 1) + ' first.'); card.appendChild(bx); });
+    boxes.forEach(function (bx, i) { stepSet(bx, done[i] ? 'done' : i === now && !notYet && (i !== 5 || release.ready) ? 'now' : 'wait', i === 0 && notYet ? 'Not yet. The interview is on ' + localDate(b.start) + ' at ' + localTime(b.start) + ' (Dubai). The choices appear then.' : i === 5 && now === 5 ? release.text : 'Finish step ' + (now + 1) + ' first.'); card.appendChild(bx); });
     function toButton(i, action, label) { boxes[i].appendChild(h('button', { class: 'btn', type: 'button', text: label, onclick: function () { var x = document.querySelector('.drawer [data-action="' + action + '"]') || document.querySelector('.drawer #' + action); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; } })); }
     if (now === 0 && !notYet) {
       var press = function (action) { var x = document.querySelector('.drawer [data-action="' + action + '"]'); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; };
@@ -2881,7 +2916,7 @@
       scoreChecked[b.id] = st.key; softRender(); } }));
     if (now === 3) toButton(3, 'submit', 'Submit assessment');
     if (now === 4) toButton(4, 'request_advisor_confirmation', 'Send to ' + adv);
-    if (now === 5) toButton(5, 'release-btn', 'Release result');
+    if (now === 5 && release.ready) boxes[5].appendChild(h('button', { class: 'btn', type: 'button', text: 'Release result', onclick: function () { confirmRelease(b, msg); } }));
     card.appendChild(msg); return card;
   }
   function ivScoreCard(b) {
