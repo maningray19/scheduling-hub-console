@@ -398,6 +398,23 @@
     var body = state.view === 'day' ? dayView(state.items, state.date, breakMarks(state.date)) : state.view === 'week' ? weekView(state.items) : monthView(state.items);
     return h('div', null, limited() ? null : workflowOverview(), limited() ? null : statsStrip(), bar, state.error ? h('p', { class: 'err', text: state.error }) : null, state.calLoading ? h('p', { class: 'note', text: 'Loading interviews...' }) : null, body);
   }
+  function isManualVerification(item) {
+    return item.interview_type === 'manual_verification';
+  }
+  function assessmentTypeSummary(items, scope) {
+    if (state.user.role !== 'approver' || state.calLoading || state.error) return null;
+    var counts = { interview: 0, manual: 0, other: 0 };
+    items.forEach(function (item) {
+      if (state.company && item.company !== state.company) return;
+      if (isManualVerification(item)) counts.manual++;
+      else if (item.interview_type === 'interview_assessment') counts.interview++;
+      else counts.other++;
+    });
+    return h('div', { class: 'card', role: 'group', 'aria-label': 'Assessment types' },
+      h('strong', { text: 'Assessment cases ' + scope + (state.company ? ' (' + state.company + ')' : '') }),
+      h('div', { class: 'actions' }, chip('Interview Assessment: ' + counts.interview, ''),
+        chip('Manual Verification: ' + counts.manual, ''), counts.other ? chip('Other or missing type: ' + counts.other, '') : null));
+  }
   function statsStrip() {
     var items = (state.items || []).filter(function (i) { return i.status !== 'cancelled'; });
     var by = function (c) { return items.filter(function (i) { return i.company === c; }).length; };
@@ -405,7 +422,7 @@
     var scope = state.view === 'day' ? 'this day' : state.view === 'week' ? 'this week' : 'this month';
     function tile(cls, num, lbl, company, tip) { return h('button', { class: 'stat ' + cls, type: 'button', 'aria-pressed': String(state.company === company && cls !== 's-ATT'), title: tip,
       onclick: function () { if (cls === 's-ATT') { state.tab = 'queues'; refresh(); return; } state.company = company; refresh(); } }, h('span', { class: 'num', text: String(num) }), h('span', { class: 'lbl', text: lbl })); }
-    return h('div', { class: 'stats' }, tile('s-ALL', items.length, 'Interviews ' + scope, '', 'Show both companies'), tile('s-RGOS', by('RGOS'), 'RGOS', 'RGOS', 'Show RGOS only'), tile('s-RGAB', by('RGAB'), 'RGAB', 'RGAB', 'Show RGAB only'), tile('s-ATT', attention, 'Need your attention', '', 'Open the queues'));
+    return h('div', null, h('div', { class: 'stats' }, tile('s-ALL', items.length, 'Cases ' + scope, '', 'Show both companies'), tile('s-RGOS', by('RGOS'), 'RGOS', 'RGOS', 'Show RGOS only'), tile('s-RGAB', by('RGAB'), 'RGAB', 'RGAB', 'Show RGAB only'), tile('s-ATT', attention, 'Need your attention', '', 'Open the queues')), assessmentTypeSummary(items, scope));
   }
   // Tutorials: narrated videos, one per menu, listed in the left menu's last entry. Files live next to the page in videos/ (manifest.json lists them).
   function tutorialsTab() {
@@ -2512,7 +2529,7 @@
     if (on) iv.ka = setInterval(function () { if (!state.user || !iv.id) { clearInterval(iv.ka); iv.ka = null; return; } if (Date.now() - iv.lastActive < 25 * 60000 && document.visibilityState === 'visible') api('GET', '/ui/api/me').catch(function () {}); }, 240000);
   }
   function ivHome() {
-    var today = todayDubai(); var all = iv.items || [];
+    var today = todayDubai(); var all = (iv.items || []).filter(function (item) { return !isManualVerification(item); });
     var list = all.filter(function (i) { var d = localDate(i.start); return iv.mode === 'today' ? d === today : d < today; }).sort(function (a, b) { return iv.mode === 'today' ? Date.parse(a.start) - Date.parse(b.start) : Date.parse(b.start) - Date.parse(a.start); });
     var wrap = h('div', { class: 'ivhome' },
       h('p', { class: 'note', text: 'Signed in as ' + state.user.email + '. You can view interviews and documents and add scores. Nothing else.' }),
@@ -2762,6 +2779,10 @@
     var b = iv.detail; var wrap = h('div', { class: 'ivw', id: 'ivw' }, h('button', { class: 'btn secondary', type: 'button', text: 'Back to my interviews', onclick: ivClose }));
     if (iv.detailErr) { wrap.appendChild(h('p', { class: 'err', text: iv.detailErr })); return wrap; }
     if (!b) { wrap.appendChild(h('p', { class: 'note', text: 'Loading interview...' })); return wrap; }
+    if (isManualVerification(b)) {
+      wrap.appendChild(h('p', { class: 'note', text: 'Manual Verification is handled by Aira in Command Center.' }));
+      return wrap;
+    }
     var d = b.details || {}; var name = d.client_name || 'Interview';
     var facts = [['Position applied', d.job_position || '-']]; if (d.country_applied) facts.push(['Country applied', d.country_applied]); if (d.salary) facts.push(['Salary', d.salary]); (d.info || []).forEach(function (x) { facts.push([x.label, x.value]); });
     wrap.appendChild(h('div', { class: 'card ivhead' },
