@@ -926,7 +926,15 @@
     if (mailAlreadySent(dr)) return { ready: false, text: b.company + ' already reports the result e-mail sent.' };
     if (b.status !== 'completed') return { ready: false, text: 'The interview must be completed before release.' };
     if (b.assessment_status !== 'approved') return { ready: false, text: 'Waiting for ' + who + ' confirmation.' };
-    return { ready: true, text: 'The ' + who + ' confirmed. You can release the result now.' };
+    var events = b.events || [];
+    var waitingAt = 0;
+    var answer = null;
+    events.forEach(function (event) {
+      if (event.event === 'assessment_status' && event.detail && event.detail.to === 'awaiting_advisor') waitingAt = Math.max(waitingAt, Date.parse(event.at) || 0);
+      if (event.event === 'advisor_details_confirmed' || event.event === 'advisor_details_correction_requested') answer = event;
+    });
+    var confirmed = answer && waitingAt && Date.parse(answer.at) > waitingAt && answer.event === 'advisor_details_confirmed';
+    return { ready: true, text: confirmed ? 'The ' + who + ' confirmed. You can release the result now.' : 'The assessment is approved. You can review and release the result.' };
   }
   function mailAlreadySent(dr) {
     var s = dr && dr.workspace && dr.workspace.result_email ? String(dr.workspace.result_email.state || '').toLowerCase() : '';
@@ -2252,7 +2260,7 @@
     var dialog = document.getElementById('notifications-dialog'); if (dialog) { dialog.close(); dialog.remove(); }
   }
   function isReleaseApproval(item) {
-    return item.event === 'assessment_status' && item.assessment_status === 'approved';
+    return item.event === 'advisor_details_confirmed' || (item.event === 'assessment_status' && item.assessment_status === 'approved');
   }
   function refreshDrawerOnApproval(items, previous) {
     var dr = state.drawer;
@@ -2445,7 +2453,7 @@
         var identity = issue && !issue.bookingId ? { client: '', advisor: '' } : notificationIdentity(item);
         var mark = h('button', { class: 'btn secondary', type: 'button', text: item.read ? 'Read' : 'Mark as read', disabled: !!item.read });
         var row = h('article', { class: 'notification-item' + (issue ? ' notification-operational' : '') + (item.read ? ' is-read' : '') },
-          h('div', { class: 'notification-heading' }, ['RGAB', 'RGOS'].indexOf(item.company) >= 0 ? companyBadge(item.company) : null, h('h3', { text: issue ? issue.title : (isReleaseApproval(item) ? (item.company === 'RGAB' ? 'Counselor' : 'Advisor') + ' confirmed the assessment. Check release status.' : LIVE_LABELS[item.event] || 'Interview updated') })),
+          h('div', { class: 'notification-heading' }, ['RGAB', 'RGOS'].indexOf(item.company) >= 0 ? companyBadge(item.company) : null, h('h3', { text: issue ? issue.title : (item.event === 'assessment_status' && item.assessment_status === 'approved' ? 'Assessment approved. Check release status.' : LIVE_LABELS[item.event] || 'Interview updated') })),
           h('p', { class: 'notification-identity', text: identity.client || (issue && !issue.bookingId ? 'Company-level alert; no interview attached.' : 'Details available in interview') }),
           identity.advisor ? h('p', { class: 'note notification-advisor', text: 'Assigned advisor/counselor: ' + identity.advisor }) : null,
           h('p', { class: 'note', text: Number.isFinite(Date.parse(item.at)) ? new Date(item.at).toLocaleString('en-GB', { timeZone: TZ }) + ' Dubai time' : 'Recent interview update' }),
