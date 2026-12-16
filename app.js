@@ -1377,6 +1377,10 @@
 
   // Refused bookings: a client who already has an interview in the other company (or twice in one company). Only the facilitator and the owner roles see this; the companies never receive these details (D-51).
   // D-59: requests to book a client the system refuses (the client belongs to another advisor, counselor or company); Aira (facilitator) or the Super Admin decides
+  function exceptionRequesterLabel(row) {
+    var name = typeof row.requested_by_name === 'string' ? row.requested_by_name.trim() : '';
+    return name && name !== row.requested_by && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(name) ? name : 'Requester name unavailable';
+  }
   function exceptionsTab() {
     var data = state.tabData.exceptions || { items: [], pending: 0 }; var rows = Array.isArray(data.items) ? data.items : [];
     var statusText = { pending: 'Waiting for a decision', approved: 'Approved', refused: 'Refused', revoked: 'Stopped', expired: 'Ended' };
@@ -1403,7 +1407,7 @@
       rows.length ? h('table', null, h('thead', null, h('tr', null, ['Asked', 'By', 'Client belongs to', 'Reason given', 'Status', 'Decision'].map(function (x) { return h('th', { text: x }); }))),
         h('tbody', null, rows.map(function (r) {
           var hd = r.holder || {};
-          return h('tr', null, h('td', { text: dubai(r.created_at) }), h('td', null, companyBadge(r.company), ' ' + (r.requested_by || '')),
+          return h('tr', null, h('td', { text: dubai(r.created_at) }), h('td', null, companyBadge(r.company), ' ' + exceptionRequesterLabel(r)),
             h('td', null, hd.holder_company ? companyBadge(hd.holder_company) : null, ' ' + (hd.owner_name || '') + (hd.event_date ? ' (' + hd.event_date + ')' : '')), h('td', { text: r.reason || '' }),
             h('td', { text: statusText[r.status] || r.status }), actionCell(r));
         }))) : h('p', { class: 'note', text: 'No requests yet.' }));
