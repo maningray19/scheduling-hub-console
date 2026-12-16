@@ -1776,6 +1776,15 @@
     box.appendChild(h('h2', null, companyBadge(b.company), ' ' + (d.client_name || (dr.seeded ? 'Loading...' : 'Details unavailable'))));
     if (dr.dups && dr.dups.length) box.appendChild(h('div', { class: 'dupwarn', role: 'alert' }, h('strong', { text: 'Possible duplicate: this client has another interview with ' + b.company + '.' }),
       h('ul', null, dr.dups.map(function (x) { return h('li', { text: dupText(x) }); })), h('p', { text: 'Use ONE interview for the result. Do not release or send a second result for the same client. Tell the owner if both should stay.' })));
+    var relationship = isFac && dr.workspace && dr.workspace.relationship;
+    if (relationship) {
+      var linked = relationship.linked_interview;
+      var label = relationship.description || statusLabel(relationship.relationship);
+      box.appendChild(h('div', { class: 'card' },
+        h('h3', { text: 'Relationship to a previously interviewed client' }),
+        h('p', { text: label }),
+        linked ? h('p', { text: linked.client_name + ' was interviewed on ' + localDate(linked.interview_at) + ' at ' + localTime(linked.interview_at) + ' Dubai. Interview result: ' + (linked.result || 'Result unavailable') + '.' }) : null));
+    }
     var pendingCard = pendingActionCard(b); if (pendingCard) box.appendChild(pendingCard);
     var lb = lockBanner(dr); if (lb) box.appendChild(lb);
     var where = whereCard(b); if (where) box.appendChild(where);
