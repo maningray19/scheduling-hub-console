@@ -440,9 +440,11 @@
   }
   // Tutorials: narrated videos, one per menu, listed in the left menu's last entry. Files live next to the page in videos/ (manifest.json lists them).
   function tutorialsTab() {
-    var m = state.tabData.videos; var list = (m && m.chapters) || [];
+    var m = state.tabData.videos; var KEEP = ['calendar', 'interview', 'assessment', 'availability', 'links', 'results', 'grading', 'interviewer-portal'];   // owner, 19 Dec: only videos that still match the screens
+    var list = ((m && m.chapters) || []).filter(function (c) { return KEEP.indexOf(c.id) >= 0; });
     if (m === undefined) return h('div', { class: 'card' }, h('h2', { text: 'Tutorials' }), h('p', { class: 'note', text: 'Loading the tutorials...' }));
-    if (!list.length) return h('div', { class: 'card' }, h('h2', { text: 'Tutorials' }), h('p', { class: 'note', text: 'The tutorial videos are being prepared and will appear here.' }));
+    var quick = h('div', { class: 'card' }, h('h2', { text: 'Quick guide: Send results' }), h('ol', null, ['Open Send results (the first menu).', 'Each row is one finished interview. The bar shows how far it is: Interview, Score, Submitted, Confirmed, Released.', 'Press the one big button on the row. Wait up to 30 seconds and do not press twice.', 'If the row says it is waiting for the interviewer or advisor, nothing to press: that person must act first.', 'If a yellow tag shows another name, that person has the interview open: check with them first.', 'After sending, follow the result under After sending.'].map(function (t) { return h('li', { text: t }); })), h('p', { class: 'note', text: 'The videos below are the ones that still match the screens. Videos for the removed menus were taken out.' }));
+    if (!list.length) return h('div', null, quick, h('p', { class: 'note', text: 'No videos to show yet.' }));
     var cur = state.tutorial && list.filter(function (c) { return c.id === state.tutorial; })[0] || list[0];
     var player = h('video', { class: 'player', controls: true, preload: 'metadata', src: 'videos/' + cur.file, 'aria-label': cur.title });
     if (cur.poster) player.setAttribute('poster', 'videos/' + cur.poster);
@@ -455,7 +457,7 @@
     var points = (cur.points || []).length ? h('div', { class: 'points' }, h('h3', { text: 'Remember' }), (cur.points || []).map(function (pt, i) {
       var key = cur.id + ':' + i; var cb = h('input', { type: 'checkbox', id: 'pt-' + key, checked: !!learned[key], onchange: function (e) { learned[key] = e.target.checked; try { window.localStorage.setItem('pic_learned', JSON.stringify(learned)); } catch (x) { /* optional */ } } });
       return h('label', { class: 'pt', for: 'pt-' + key }, cb, h('span', { text: pt })); })) : null;
-    return h('div', { class: 'tutorials' }, h('div', null, h('div', { class: 'card' }, h('h2', { text: cur.title }), player, markers, h('p', { class: 'note', text: cur.summary || '' }), points)), h('div', { class: 'card chapters' }, h('h2', { text: 'Chapters' }), steps));
+    return h('div', null, quick, h('div', { class: 'tutorials' }, h('div', null, h('div', { class: 'card' }, h('h2', { text: cur.title }), player, markers, h('p', { class: 'note', text: cur.summary || '' }), points)), h('div', { class: 'card chapters' }, h('h2', { text: 'Chapters' }), steps)));
   }
   function shiftMonth(n) { var d = new Date(state.date + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n, 1); return d.toISOString().slice(0, 10); }
   function breakMarks(ds) {
@@ -2348,9 +2350,9 @@
   var TABS = [['send', 'Send results'], ['calendar', 'Calendar'], ['queues', 'Queues'], ['work', 'RGOS work'], ['confirmations', 'Confirmations'], ['scores', 'Interviewer scores'], ['results', 'Results sent'], ['followups', 'Follow-up clients'], ['offers', 'Offers'], ['acceptance', 'Not accepted'], ['interviews', 'Interview report'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
   var TAB_GROUPS = {};
   // owner, 19 Dec: five clear menus. A group is one menu with a small strip of pages inside it; nothing was deleted.
-  var MENU_GROUPS = { sendg: ['Send results', ['send', 'scores']], after: ['After sending', ['results', 'followups', 'acceptance']], problems: ['Problems to check', ['conflicts', 'exceptions', 'duplicates']], admin: ['Admin', ['management', 'interviews', 'offers', 'availability', 'links']] };
-  var MENU_ORDER = ['sendg', 'calendar', 'after', 'problems', 'notices', 'admin'];
-  var HIDE_FOR_STAFF = ['worldclock', 'tutorials', 'queues', 'work', 'confirmations'];   // owner, 19 Dec: covered by Send results and Calendar; one menu for both companies   // the world clock is already at the top and the tour is a button
+  var MENU_GROUPS = { sendg: ['Send results', ['send', 'scores']], after: ['After sending', ['results', 'followups', 'acceptance']], problems: ['Problems to check', ['conflicts', 'exceptions', 'duplicates']], admin: ['Admin', ['management', 'interviews', 'offers', 'availability', 'links']], help: ['Clock and help', ['worldclock', 'tutorials']] };
+  var MENU_ORDER = ['sendg', 'calendar', 'after', 'problems', 'notices', 'admin', 'help'];
+  var HIDE_FOR_STAFF = ['queues', 'work', 'confirmations'];   // owner, 19 Dec: covered by Send results and Calendar; one menu for both companies   // the world clock is already at the top and the tour is a button
   function visibleTabIds() { var u = state.user; if (!u) return []; return TABS.filter(function (t) { if (t[0] === 'send') return u.role === 'facilitator' || u.role === 'approver'; if (t[0] === 'work') return false; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores', 'followups'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; }).map(function (t) { return t[0]; }); }
   function groupOf(tab) { var g = null; Object.keys(MENU_GROUPS).forEach(function (k) { if (MENU_GROUPS[k][1].indexOf(tab) >= 0) g = k; }); return g; }
   function tourSeen() { try { return window.localStorage.getItem('pic_tour_done') === '1'; } catch (e) { return true; } }
@@ -3529,7 +3531,7 @@
     if (PAGE_HELP[state.tab]) body = h('div', null, pageHelp(state.tab), body);
     var gk = state.user && !limited() ? groupOf(state.tab) : null;
     if (gk) {
-      var names = { send: 'To send', scores: 'Interviewer scores and video CV', results: 'Results sent', followups: 'Follow-up clients', acceptance: 'Not accepted', conflicts: 'Client conflicts', exceptions: 'Client exceptions', duplicates: 'Duplicate people', management: 'Management', interviews: 'Interview report', offers: 'Offers', availability: 'Leave and availability', links: 'Linked identities' };
+      var names = { send: 'To send', scores: 'Interviewer scores and video CV', results: 'Results sent', followups: 'Follow-up clients', acceptance: 'Not accepted', conflicts: 'Client conflicts', exceptions: 'Client exceptions', duplicates: 'Duplicate people', management: 'Management', interviews: 'Interview report', offers: 'Offers', availability: 'Leave and availability', links: 'Linked identities', worldclock: 'World clock', tutorials: 'Tutorials' };
       var cn = { conflicts: state.conflictsUnread, exceptions: state.exceptionsPending, duplicates: state.warnDup, acceptance: state.warnAcc, scores: state.scoresWaiting };
       var strip = h('div', { class: 'substrip', role: 'tablist', 'aria-label': MENU_GROUPS[gk][0] }, MENU_GROUPS[gk][1].filter(function (m) { return visibleTabIds().indexOf(m) >= 0; }).map(function (m) { return h('button', { type: 'button', role: 'tab', class: 'subtab', 'aria-selected': String(state.tab === m), text: names[m] + (cn[m] > 0 ? ' (' + cn[m] + ')' : ''), onclick: function () { state.tab = m; state.tabPicked = true; state.fx = true; refresh(); } }); }));
       body = h('div', null, strip, body);
