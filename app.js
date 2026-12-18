@@ -2348,9 +2348,10 @@
   var TABS = [['send', 'Send results'], ['calendar', 'Calendar'], ['queues', 'Queues'], ['work', 'RGOS work'], ['confirmations', 'Confirmations'], ['scores', 'Interviewer scores'], ['results', 'Results sent'], ['followups', 'Follow-up clients'], ['offers', 'Offers'], ['acceptance', 'Not accepted'], ['interviews', 'Interview report'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
   var TAB_GROUPS = {};
   // owner, 19 Dec: five clear menus. A group is one menu with a small strip of pages inside it; nothing was deleted.
-  var MENU_GROUPS = { after: ['After sending', ['results', 'followups', 'acceptance']], problems: ['Problems to check', ['conflicts', 'exceptions', 'duplicates']] };
-  var MENU_ORDER = ['send', 'calendar', 'after', 'problems', 'notices'];
-  var HIDE_FOR_STAFF = ['worldclock', 'tutorials'];   // the world clock is already at the top and the tour is a button
+  var MENU_GROUPS = { sendg: ['Send results', ['send', 'scores']], after: ['After sending', ['results', 'followups', 'acceptance']], problems: ['Problems to check', ['conflicts', 'exceptions', 'duplicates']], admin: ['Admin', ['management', 'interviews', 'offers', 'availability', 'links']] };
+  var MENU_ORDER = ['sendg', 'calendar', 'after', 'problems', 'notices', 'admin'];
+  var HIDE_FOR_STAFF = ['worldclock', 'tutorials', 'queues', 'work', 'confirmations'];   // owner, 19 Dec: covered by Send results and Calendar; one menu for both companies   // the world clock is already at the top and the tour is a button
+  function visibleTabIds() { var u = state.user; if (!u) return []; return TABS.filter(function (t) { if (t[0] === 'send') return u.role === 'facilitator' || u.role === 'approver'; if (t[0] === 'work') return false; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores', 'followups'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; }).map(function (t) { return t[0]; }); }
   function groupOf(tab) { var g = null; Object.keys(MENU_GROUPS).forEach(function (k) { if (MENU_GROUPS[k][1].indexOf(tab) >= 0) g = k; }); return g; }
   function tourSeen() { try { return window.localStorage.getItem('pic_tour_done') === '1'; } catch (e) { return true; } }
   // One visible-tab long poll. A revision invalidates data, but never replaces an open form or card.
@@ -3369,12 +3370,12 @@
         MENU_ORDER.forEach(function (id) {
           if (MENU_GROUPS[id]) {
             var mem = MENU_GROUPS[id][1].filter(function (m) { return byId[m]; }); if (!mem.length) return; mem.forEach(function (m) { used[m] = true; });
-            var cnt = (id === 'problems' ? (state.conflictsUnread || 0) + (state.exceptionsPending || 0) + (state.warnDup || 0) : (state.warnAcc || 0));
+            var cnt = id === 'problems' ? (state.conflictsUnread || 0) + (state.exceptionsPending || 0) + (state.warnDup || 0) : id === 'sendg' ? (state.scoresWaiting || 0) : id === 'after' ? (state.warnAcc || 0) : 0;
             out.push(h('button', { role: 'tab', type: 'button', 'aria-selected': String(mem.indexOf(state.tab) >= 0), 'data-tab': mem[0], text: MENU_GROUPS[id][0] + (cnt > 0 ? ' (' + cnt + ')' : ''), onclick: function () { state.tab = mem.indexOf(state.tab) >= 0 ? state.tab : mem[0]; state.tabPicked = true; state.fx = true; refresh(); } }));
           } else if (byId[id]) { used[id] = true; out.push(mkTab(byId[id])); }
         });
         var rest = tabs.filter(function (t) { return !used[t[0]] && !(staff && HIDE_FOR_STAFF.indexOf(t[0]) >= 0); });
-        if (rest.length) out.push(h('details', { class: 'moremenu', open: rest.some(function (t) { return t[0] === state.tab; }) }, h('summary', { text: 'More menus (' + rest.length + ')' }), rest.map(mkTab)));
+        if (rest.length && !staff) out.push(h('details', { class: 'moremenu', open: rest.some(function (t) { return t[0] === state.tab; }) }, h('summary', { text: 'More menus (' + rest.length + ')' }), rest.map(mkTab)));
         return out;
       })()),
       h('main', { id: 'main', class: limited() ? 'ivmain' : '' }),
@@ -3528,9 +3529,9 @@
     if (PAGE_HELP[state.tab]) body = h('div', null, pageHelp(state.tab), body);
     var gk = state.user && !limited() ? groupOf(state.tab) : null;
     if (gk) {
-      var names = { results: 'Results sent', followups: 'Follow-up clients', acceptance: 'Not accepted', conflicts: 'Client conflicts', exceptions: 'Client exceptions', duplicates: 'Duplicate people' };
-      var cn = { conflicts: state.conflictsUnread, exceptions: state.exceptionsPending, duplicates: state.warnDup, acceptance: state.warnAcc };
-      var strip = h('div', { class: 'substrip', role: 'tablist', 'aria-label': MENU_GROUPS[gk][0] }, MENU_GROUPS[gk][1].filter(function (m) { return TABS.some(function (t) { return t[0] === m; }); }).map(function (m) { return h('button', { type: 'button', role: 'tab', class: 'subtab', 'aria-selected': String(state.tab === m), text: names[m] + (cn[m] > 0 ? ' (' + cn[m] + ')' : ''), onclick: function () { state.tab = m; state.tabPicked = true; state.fx = true; refresh(); } }); }));
+      var names = { send: 'To send', scores: 'Interviewer scores and video CV', results: 'Results sent', followups: 'Follow-up clients', acceptance: 'Not accepted', conflicts: 'Client conflicts', exceptions: 'Client exceptions', duplicates: 'Duplicate people', management: 'Management', interviews: 'Interview report', offers: 'Offers', availability: 'Leave and availability', links: 'Linked identities' };
+      var cn = { conflicts: state.conflictsUnread, exceptions: state.exceptionsPending, duplicates: state.warnDup, acceptance: state.warnAcc, scores: state.scoresWaiting };
+      var strip = h('div', { class: 'substrip', role: 'tablist', 'aria-label': MENU_GROUPS[gk][0] }, MENU_GROUPS[gk][1].filter(function (m) { return visibleTabIds().indexOf(m) >= 0; }).map(function (m) { return h('button', { type: 'button', role: 'tab', class: 'subtab', 'aria-selected': String(state.tab === m), text: names[m] + (cn[m] > 0 ? ' (' + cn[m] + ')' : ''), onclick: function () { state.tab = m; state.tabPicked = true; state.fx = true; refresh(); } }); }));
       body = h('div', null, strip, body);
     }
     if (state.fx) { body.classList.add('enter'); state.fx = false; }
@@ -3540,7 +3541,7 @@
     if (state.error) m.appendChild(h('div', { class: 'notice', role: 'alert' }, ['calendar', 'queues', 'results'].indexOf(state.tab) < 0 ? h('p', { text: state.error }) : null, h('button', { class: 'btn secondary', type: 'button', text: 'Retry loading', onclick: function () { refreshTab(); } })));
     var oldGate = document.querySelector('.gate'); if (oldGate) oldGate.remove(); var gate = gateOverlay(); if (gate) { document.body.appendChild(gate); setTimeout(gate.__check, 30); }
     m.appendChild(body); var d = drawerEl(); if (d) m.appendChild(d);
-    document.querySelectorAll('nav.tabs > button, nav.tabs details button').forEach(function (b) { var dt = b.getAttribute('data-tab'); var g = groupOf(dt); b.setAttribute('aria-selected', String(dt === state.tab || (g && MENU_GROUPS[g][1].indexOf(state.tab) >= 0 && MENU_GROUPS[g][1].filter(function (m) { return TABS.some(function (t) { return t[0] === m; }); })[0] === dt))); });
+    document.querySelectorAll('nav.tabs > button, nav.tabs details button').forEach(function (b) { var dt = b.getAttribute('data-tab'); var g = groupOf(dt); b.setAttribute('aria-selected', String(dt === state.tab || (g && MENU_GROUPS[g][1].indexOf(state.tab) >= 0 && MENU_GROUPS[g][1].filter(function (m) { return visibleTabIds().indexOf(m) >= 0; })[0] === dt))); });
   }
   function render() {
     root.textContent = '';
