@@ -288,7 +288,7 @@
   function loadWide() {
     var from = addDays(todayDubai(), -30), to = addDays(todayDubai(), 62);
     return api('GET', '/ui/api/calendar?from=' + encodeURIComponent(isoStart(from)) + '&to=' + encodeURIComponent(isoStart(to)))
-      .then(function (j) { state.wide = uniqueBookings(j.items); if (state.tab === 'queues' || state.tab === 'send') state.error = null; }).catch(function (e) { if (state.tab === 'queues' || state.tab === 'send') state.error = e.message; });
+      .then(function (j) { state.wide = uniqueBookings(j.items); if (state.tab === 'queues' || state.tab === 'send') state.error = null; if (typeof updateTopClocks === 'function') updateTopClocks(); }).catch(function (e) { if (state.tab === 'queues' || state.tab === 'send') state.error = e.message; });
   }
   function resKey() { var rr = resRange(); return '/ui/api/results?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : ''); }
   // what can be shown immediately for the current tab (called right after a click, before any network)
@@ -2353,10 +2353,14 @@
   function wcUtc(min) { var a = Math.abs(min); return 'UTC' + (min < 0 ? '-' : '+') + (Math.floor(a / 60) < 10 ? '0' : '') + Math.floor(a / 60) + ':' + (a % 60 < 10 ? '0' : '') + (a % 60); }
   // owner, 19 Dec: the top strip shows the countries the clients applied to most (from the interviews on the list), not a fixed list of cities
   function topClockIds() {
+    if (!state.wide && !state.wideAsked && !limited() && typeof loadWide === 'function') { state.wideAsked = true; loadWide(); }   // the list arrives a moment later and the strip is redrawn
     var cnt = {}; (state.wide || []).forEach(function (i) { var c = i.details && i.details.country_applied; if (c) { c = String(c).trim().toLowerCase(); cnt[c] = (cnt[c] || 0) + 1; } });
     var ids = []; var n = {}; Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).forEach(function (c) { if (ids.length >= 7) return; var p = WC_ALL.filter(function (x) { return x.country.toLowerCase() === c && x.id !== 'ae-dubai'; })[0]; if (p) { ids.push(p.id); n[p.id] = cnt[c]; } });
     try { if (ids.length) window.localStorage.setItem('pic_wc_top', JSON.stringify({ ids: ids, n: n })); else { var v = JSON.parse(window.localStorage.getItem('pic_wc_top') || 'null'); if (v && Array.isArray(v.ids) && v.ids.length) { v.ids.forEach(function (id) { if (wcPlace(id)) { ids.push(id); n[id] = (v.n || {})[id]; } }); } } } catch (e) { /* not kept */ }
     return { ids: ids, n: n };
+  }
+  function updateTopClocks() {   // the strip is redrawn when the interview list arrives, so the most-applied countries show without a reload
+    try { var old = document.querySelector('header.topbar .worldclock'); if (old && !limited()) old.replaceWith(worldClock()); } catch (e) { /* the next full draw fixes it */ }
   }
   function worldClock(ids) {
     var top = ids ? null : topClockIds(); if (top && top.ids.length) ids = top.ids;
