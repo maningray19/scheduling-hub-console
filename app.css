@@ -899,3 +899,5 @@ nav.tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px rgba(82, 219, 197,
 .moremenu { margin-top: 6px; } .moremenu > summary { cursor: pointer; font-weight: 700; padding: 8px 10px; } .moremenu[open] > summary { margin-bottom: 4px; }
 
 .viewbanner { background: #fff4d6; border: 1px solid #e0b13a; color: #4a3500; } .viewchip { display: inline-block; margin: 0 0 6px; padding: 3px 10px; border-radius: 999px; background: #fff4d6; border: 1px solid #e0b13a; color: #4a3500; font-size: 13px; font-weight: 700; }
+
+.substrip { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; } .subtab { border: 1px solid #b9c9c9; background: #fff; border-radius: 999px; padding: 8px 14px; font-weight: 700; cursor: pointer; } .subtab[aria-selected="true"] { background: #0b8a8f; color: #fff; border-color: #0b8a8f; }
