@@ -517,29 +517,51 @@
     if (plan.act === 'release') { confirmRelease(b, msg); return; }
     var steps = plan.act === 'submit' ? [['submit', 'Sending the score to ' + i.company], ['request_advisor_confirmation', 'Asking for the confirmation']] : [['request_advisor_confirmation', 'Asking for the confirmation']];
     function lock(on, text) { btn.disabled = on; btn.classList.toggle('loading', on); if (text) btn.textContent = text; }
-    var k = 0; var tries = 0; lock(true, steps[0][1] + '...'); msg.className = 'sendmsg';
+    var k = 0; var tries = 0; lock(true, steps[0][1] + '...'); msg.className = 'sendmsg'; msg.textContent = '';
+    return new Promise(function (resolve) {
     function next() {
       var st = steps[k]; msg.textContent = 'Step ' + (k + 1) + ' of ' + steps.length + ': ' + st[1] + '. Please wait, this can take up to 30 seconds.'; btn.textContent = st[1] + '...';
       api('POST', '/ui/api/booking/' + i.id + '/action', { action: st[0] }).then(function () {
         k++; tries = 0; if (k < steps.length) return next();
-        msg.className = 'sendmsg ok'; msg.textContent = 'Done at ' + localTime(new Date().toISOString()) + ' (Dubai). Updating the list...'; btn.textContent = 'Done'; setTimeout(function () { refreshTab(true); }, 1500);
+        msg.className = 'sendmsg ok'; msg.textContent = 'Done at ' + localTime(new Date().toISOString()) + ' (Dubai). Updating the list...'; btn.textContent = 'Done'; if (!plan.bulk) setTimeout(function () { refreshTab(true); }, 1500); resolve(true);
       }).catch(function (e) {
         if (k > 0 && tries < 4 && e && (e.code === 'invalid_transition' || e.status === 409)) { tries++; msg.textContent = 'The company is still saving the first step. Trying again (' + tries + ' of 4)...'; setTimeout(next, 4000); return; }
-        lock(false, plan.btn); msg.className = 'sendmsg err'; msg.textContent = (k > 0 ? 'The score was sent, but the next step did not go. ' : '') + friendlyError(e, b) + ' You can press the button again, or press "Open details".';
+        lock(false, plan.btn); sendHelp(msg, i, e, b, k, function () { runSend(i, plan, btn, msg); }); resolve(false);
       });
     }
     next();
+    });
   }
+  // owner, 19 Dec: every error explains, inside the portal, what to do next, step by step (no need to ask anyone or any AI)
+  function sendHelp(msg, i, e, b, k, retry) {
+    var txt = friendlyError(e, b); var at = localTime(new Date().toISOString()); var parts = txt.split(' What to do: ');
+    var code = (e && (e.code || e.status)) || 'unknown';
+    var steps = ['Wait one minute. Do not press the button again straight away.', 'Press "Refresh list". The step may already have worked.', 'Press "Try again" once.'];
+    if (code === 'forbidden' || code === 403) steps = ['Press "Open details" and use "Take over" if you are the Super Admin or Aira.', 'If it still says you cannot, press "Copy error details" and send it to the Super Admin in the group chat.'];
+    else if (code === 'outside_hours') steps = ['Results can only be sent between 10:00 AM and 10:00 PM Dubai time.', 'Come back inside those hours and press the button.'];
+    else if (code === 'invalid_transition') steps = ['Press "Refresh list": the result may already be at the next step.', 'If the row now shows a different button, press that one.'];
+    else if (parts[1]) steps = [parts[1]].concat(['If it fails again, press "Copy error details" and send it to the Super Admin in the group chat.']);
+    else steps.push('If it fails again, press "Copy error details" and send it to the Super Admin in the group chat.');
+    var detail = 'Core error | ' + i.company + ' | ' + (i.client_name || (i.details && i.details.client_name) || 'client') + ' | booking ' + String(i.id).slice(0, 8) + ' | at ' + at + ' Dubai | code ' + code + ' | ' + (parts[0] || '');
+    msg.className = 'sendmsg err'; msg.textContent = '';
+    msg.appendChild(h('strong', { text: (k > 0 ? 'The score was sent, but the next step did not go. ' : 'This did not go through. ') + (parts[0] || '') }));
+    msg.appendChild(h('ol', { class: 'fixsteps' }, steps.map(function (t) { return h('li', { text: t }); })));
+    msg.appendChild(h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', text: 'Try again', onclick: retry }), h('button', { class: 'btn secondary', type: 'button', text: 'Refresh list', onclick: function () { refreshTab(true); } }),
+      h('button', { class: 'btn secondary', type: 'button', text: 'Copy error details', onclick: function (ev) { var done = function () { ev.target.textContent = 'Copied. Paste it in the group chat.'; }; try { navigator.clipboard.writeText(detail).then(done, function () { window.prompt('Copy this:', detail); }); } catch (x) { window.prompt('Copy this:', detail); } } })));
+  }
+  var sendBulk = [];
   function sendRow(i, plan) {
-    var who = i.company === 'RGAB' ? 'Counselor' : 'Advisor'; var msg = h('p', { class: 'sendmsg', role: 'status' }); var btn = null;
+    var who = i.company === 'RGAB' ? 'Counselor' : 'Advisor'; var msg = h('div', { class: 'sendmsg', role: 'status' }); var btn = null;
     if (plan.act === 'submit' || plan.act === 'advisor' || plan.act === 'release') btn = h('button', { class: 'btn bigbtn', type: 'button', text: plan.btn, onclick: function () { runSend(i, plan, btn, msg); } });
+    if (btn && (plan.act === 'submit' || plan.act === 'advisor')) sendBulk.push({ i: i, plan: plan, btn: btn, msg: msg });
+    var stepNo = { submit: 'Step 1 of 3: send the score', advisor: 'Step 2 of 3: ask for confirmation', release: 'Step 3 of 3: release to the client', open: plan.group === 'now' ? 'Step 0: mark what happened' : 'Waiting - nothing to press' }[plan.act];
     var pips = h('ol', { class: 'pips', 'aria-label': 'Progress' }, SEND_STEPS.map(function (t, k) { return h('li', { class: k < plan.done ? 'pdone' : k === plan.done ? 'pnow' : '', text: t }); }));
     var opn = h('button', { class: 'btn secondary', type: 'button', text: plan.act === 'open' ? plan.btn : 'Open details', onclick: function () { state.tab = 'calendar'; openDrawer(i.id); } });
     var vw = (state.tabData.viewing || []).filter(function (x) { return x.booking_id === i.id; });
     return h('div', { class: 'sendrow ' + plan.group },
       vw.length ? h('p', { class: 'viewchip' }, vw.map(function (x) { return x.name; }).join(' and ') + ' has this open now') : null,
       h('div', { class: 'sendtop' }, companyBadge(i.company), h('strong', { text: ' ' + (i.client_name || (i.details && i.details.client_name) || 'Client') }), h('span', { class: 'note', text: ' - ' + who + ': ' + (i.advisor_name || (i.details && i.details.advisor_name) || 'not known yet') + ' - interview ' + scDay(i.start) })),
-      pips, h('p', { class: 'sendtext', text: plan.text }), h('div', { class: 'actions' }, btn, plan.act === 'open' && plan.group === 'now' ? null : null, btn ? opn : opn), msg);
+      h('p', { class: 'stepno ' + plan.group, text: stepNo }), pips, h('p', { class: 'sendtext', text: plan.text }), h('div', { class: 'actions' }, btn, plan.act === 'open' && plan.group === 'now' ? null : null, btn ? opn : opn), msg);
   }
   function sendTab() {
     var now = Date.now(); var scores = {}; (state.tabData.scores || []).forEach(function (x) { scores[x.booking_id] = x; }); var holds = {}; (state.tabData.holds || []).forEach(function (x) { holds[x.booking_id] = x; });
@@ -549,9 +571,26 @@
       return i.status === 'confirmed' && end < now && now - end < 3 * 86400000;
     }).map(function (i) { return { i: i, plan: sendPlan(i, scores[i.id], holds[i.id]) }; });
     rows.sort(function (a, b) { return Date.parse(a.i.start) - Date.parse(b.i.start); });
+    sendBulk = [];
     var nowRows = rows.filter(function (r) { return r.plan.group === 'now'; }); var waitRows = rows.filter(function (r) { return r.plan.group === 'wait'; });
+    var cnt = function (a) { return nowRows.filter(function (r) { return r.plan.act === a; }).length; };
     var list = function (rs, empty) { return rs.length ? h('div', null, rs.map(function (r) { return sendRow(r.i, r.plan); })) : h('p', { class: 'note', text: empty }); };
-    return h('div', null, h('div', { class: 'toolbar' }, companyFilter(), searchBox()), state.error ? h('p', { class: 'err', text: state.error }) : null,
+    var bulkMsg = h('p', { class: 'note', role: 'status' });
+    var bulkBtn = h('button', { class: 'btn bigbtn', type: 'button', text: 'Send all steps that are ready (' + (cnt('submit') + cnt('advisor')) + ')', onclick: function () {
+      var q = sendBulk.slice(); if (!q.length) return; if (!window.confirm('Send the score and ask for confirmation for ' + q.length + ' result(s), one after the other? Releasing to clients is NOT done here: you release each result yourself.')) return;
+      bulkBtn.disabled = true; var n = 0, ok = 0;
+      (function go() { if (n >= q.length) { bulkBtn.disabled = false; bulkMsg.textContent = 'Finished: ' + ok + ' of ' + q.length + ' went through. ' + (ok < q.length ? 'Open the red rows and follow the steps shown.' : ''); setTimeout(function () { refreshTab(true); }, 1500); return; }
+        var r = q[n]; bulkMsg.textContent = 'Working on ' + (n + 1) + ' of ' + q.length + ': ' + (r.i.client_name || 'client') + '. Do not close this page.'; r.plan.bulk = true;
+        runSend(r.i, r.plan, r.btn, r.msg).then(function (g) { if (g) ok++; n++; go(); }); })();
+    } });
+    if (!(cnt('submit') + cnt('advisor'))) bulkBtn.disabled = true;
+    var tiles = h('div', { class: 'listsum' },
+      h('span', { class: 'sctile sc-warn' }, h('span', { class: 'num', text: String(cnt('submit') + cnt('advisor')) }), h('span', { class: 'lbl', text: 'to send now (step 1 or 2)' })),
+      h('span', { class: 'sctile sc-ok' }, h('span', { class: 'num', text: String(cnt('release')) }), h('span', { class: 'lbl', text: 'ready to release (step 3)' })),
+      h('span', { class: 'sctile' }, h('span', { class: 'num', text: String(waitRows.length) }), h('span', { class: 'lbl', text: 'waiting for someone else' })),
+      h('span', { class: 'sctile sc-bad' }, h('span', { class: 'num', text: String(nowRows.filter(function (r) { return r.plan.act === 'open'; }).length) }), h('span', { class: 'lbl', text: 'interview passed: mark what happened' })));
+    var how = h('div', { class: 'card howto' }, h('h2', { text: 'How it works: 3 steps' }), h('ol', null, h('li', { text: 'Step 1: send the interviewer\'s score to the company.' }), h('li', { text: 'Step 2: ask the advisor or counselor to confirm the client details.' }), h('li', { text: 'Step 3: release the result to the client. You always do this one yourself, one result at a time.' })), h('p', { class: 'note', text: 'If a red message appears, it tells you the steps to fix it. You never need anyone else to know what to do.' }));
+    return h('div', null, how, tiles, h('div', { class: 'toolbar' }, companyFilter(), searchBox(), bulkBtn), bulkMsg, state.error ? h('p', { class: 'err', text: state.error }) : null,
       h('div', { class: 'card' }, h('h2', { text: 'Do these now (' + nowRows.length + ')' }), list(nowRows, 'Nothing to press right now. Everything is sent or waiting for someone else.')),
       h('div', { class: 'card' }, h('h2', { text: 'Waiting for someone else (' + waitRows.length + ')' }), h('p', { class: 'note', text: 'Nothing to press here. If an interviewer cannot score, open the row and take over the score.' }), list(waitRows, 'Nobody is waiting.')));
   }
@@ -1493,11 +1532,11 @@
     var u = state.user; if (!u || !(u.role === 'facilitator' || u.role === 'approver') || limited()) return null;
     var d = state.warnDup || 0; var a = state.warnAcc || 0; if (!d && !a) return null;
     var sig = todayDubai() + ':' + d + ':' + a; var hidden = state.warnHidden; try { hidden = hidden || localStorage.getItem('pic-warn-hidden'); } catch (e) { /* private window */ }
-    if (hidden === sig) return null;
+    // owner, 19 Dec: this warning stays until the problem is solved; it can no longer be closed or hide itself
     var parts = [];
     if (d) parts.push(h('button', { class: 'btn secondary', type: 'button', text: d + (d === 1 ? ' possible duplicate person needs' : ' possible duplicate people need') + ' a decision', onclick: function () { state.tab = 'duplicates'; state.fx = true; refresh(); } }));
     if (a) parts.push(h('button', { class: 'btn secondary', type: 'button', text: a + (a === 1 ? ' result is' : ' results are') + ' not accepted by the client', onclick: function () { state.tab = 'acceptance'; state.fx = true; refresh(); } }));
-    return h('div', { class: 'banner warnbar', role: 'alert' }, h('strong', { text: 'Warning: ' }), parts.reduce(function (acc, p, i) { if (i) acc.push(' '); acc.push(p); return acc; }, []), h('button', { class: 'warnclose', type: 'button', 'aria-label': 'Close this warning until tomorrow', text: '\u00d7', onclick: function (e) { state.warnHidden = sig; try { localStorage.setItem('pic-warn-hidden', sig); } catch (x) { /* private window */ } var bar = e.target.closest('.banner'); if (bar) bar.remove(); } }));
+    return h('div', { class: 'banner warnbar', role: 'alert' }, h('strong', { text: 'Warning: ' }), parts.reduce(function (acc, p, i) { if (i) acc.push(' '); acc.push(p); return acc; }, []));
   }
   function duplicatesTab() {
     var data = state.tabData.duplicates || { items: [], open: 0 }; var rows = Array.isArray(data.items) ? data.items : [];
@@ -1756,7 +1795,7 @@
   function savePlace(id, b) { if (!state.user || !b) return; saveBox('place', id, { tab: limited() ? '' : state.tab, name: ((b.details || {}).client_name) || 'an interview', company: b.company, start: b.start }).then(function () { state.resume = null; }).catch(function () {}); }
   function resumeCard() {
     if (state.resume === undefined) { state.resume = null; var who = state.user; api('GET', '/ui/api/resume').then(function (x) { if (state.user !== who || !x) return; state.resume = x; if (x.place && !state.drawer) { if (limited()) ivRender(); else renderMain(); } }).catch(function () {}); }
-    var r = state.resume; var p = r && r.place; if (!p || state.resumeClosed) return null;
+    var r = state.resume; var p = r && r.place; if (!p || state.resumeClosed || !limited()) return null;   // owner, 19 Dec: staff do not need it; only the interviewer continues a draft
     var unsent = (r.unsent || []).indexOf(p.booking_id) >= 0;
     return h('div', { class: 'card resumecard', role: 'status' }, h('div', null, h('strong', { text: 'Continue where you left off' }), h('p', { class: 'note', text: (p.company ? p.company + ': ' : '') + p.name + (p.start ? ', interview ' + localDate(p.start) + ' ' + localTime(p.start) : '') + (unsent ? '. You have an unsent draft.' : '') })),
       h('button', { class: 'btn', type: 'button', id: 'resume-go', text: 'Continue', onclick: function () { state.resumeClosed = true; if (limited()) ivOpen(p.booking_id); else { if (p.tab) state.tab = p.tab; openDrawer(p.booking_id); } } }),
