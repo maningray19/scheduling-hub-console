@@ -2666,7 +2666,7 @@
   function ivGuideMark() { try { window.localStorage.setItem('pic_iv_guide_seen', '1'); } catch (e) { /* kept for this visit */ } }
   function ivGo(page) { if (iv.id) ivClose(); iv.page = page; ivRender(); }
   function ivNav() {
-    return h('nav', { class: 'tabs ivnav', role: 'tablist', 'aria-label': 'Menu' }, [['', 'Interviews'], ['guide', 'Tutorial'], ['clock', 'World clock']].map(function (t) {
+    return h('nav', { class: 'tabs ivnav', role: 'tablist', 'aria-label': 'Menu' }, [['', 'My clients'], ['guide', 'Tutorial'], ['clock', 'World clock']].map(function (t) {
       return h('button', { role: 'tab', type: 'button', 'data-page': t[0], 'aria-selected': String(iv.page === t[0]), text: t[1], onclick: function () { ivGo(t[0]); } });
     }));
   }
