@@ -509,7 +509,9 @@
     if (staged && rank < 2) return { group: 'now', done: 2, act: 'submit', btn: 'Submit and ask the ' + who + ' to confirm', text: 'The interviewer scored ' + staged.total + '. Press the button: it sends the score to ' + i.company + ' and asks the ' + who + ' to confirm.' };
     if (a === 'submitted') return { group: 'now', done: 3, act: 'advisor', btn: 'Ask the ' + who + ' to confirm', text: 'The score is with ' + i.company + '. Now ask the ' + who + ' to confirm the details.' };
     if (a === 'awaiting_advisor') return { group: 'wait', done: 3, act: 'open', btn: 'Open', text: 'Waiting for the ' + who + ' to confirm. Nothing for you to press yet.' };
-    if (a === 'approved') return { group: 'now', done: 4, act: 'release', btn: 'Release the result', text: 'The ' + who + ' confirmed. Press the button to release the result to the client.' };
+    var conf = String((i.details || {}).advisor_confirmation || '').toLowerCase();   // owner, 19 Dec: a general 'approved' from the company is NOT the advisor's or counselor's confirmation; while that is still pending nothing can be released
+    if (a === 'approved' && conf && conf !== 'confirmed') return { group: 'wait', done: 3, act: 'open', btn: 'Open', text: 'The company shows this result as approved, but the ' + who + ' has NOT confirmed the client details yet (' + conf.replace('_', ' ') + '). Nothing to release until the ' + who + ' confirms. Open it to see the answer.' };
+    if (a === 'approved') return { group: 'now', done: 4, act: 'release', btn: 'Release the result', text: (staged && Number(staged.total) < 75 ? 'BELOW THE PASS MARK (' + staged.total + '). When you press the button you are asked to confirm that the video CV and the client photos or videos are in the Google Drive. ' : '') + 'The ' + who + ' confirmed. Press the button to release the result to the client.' };
     return { group: 'wait', done: done, act: 'open', btn: 'Take over the score', text: 'Waiting for the interviewer\'s score. If the interviewer cannot score, open it and take over.' };
   }
   function runSend(i, plan, btn, msg) {
@@ -563,6 +565,11 @@
       h('div', { class: 'sendtop' }, companyBadge(i.company), h('strong', { text: ' ' + (i.client_name || (i.details && i.details.client_name) || 'Client') }), h('span', { class: 'note', text: ' - ' + who + ': ' + (i.advisor_name || (i.details && i.details.advisor_name) || 'not known yet') + ' - interview ' + scDay(i.start) })),
       h('p', { class: 'stepno ' + plan.group, text: stepNo }), pips, h('p', { class: 'sendtext', text: plan.text }), h('div', { class: 'actions' }, btn, plan.act === 'open' && plan.group === 'now' ? null : null, btn ? opn : opn), msg);
   }
+  function showPending(n) {   // menu number, browser tab title and (installed app) icon badge
+    try { var b = document.querySelector('nav.tabs button[data-tab="send"]'); if (b) { b.textContent = 'Send results' + (n > 0 ? ' (' + n + ')' : ''); b.classList.toggle('hasn', n > 0); } } catch (e) { /* menu not drawn */ }
+    try { document.title = (n > 0 ? '(' + n + ') ' : '') + 'Facilitator Command Center'; } catch (e) { /* ignore */ }
+    try { if (navigator.setAppBadge) { if (n > 0) navigator.setAppBadge(n).catch(function () {}); else navigator.clearAppBadge().catch(function () {}); } } catch (e) { /* not supported */ }
+  }
   function sendTab() {
     var now = Date.now(); var scores = {}; (state.tabData.scores || []).forEach(function (x) { scores[x.booking_id] = x; }); var holds = {}; (state.tabData.holds || []).forEach(function (x) { holds[x.booking_id] = x; });
     var relDone = function (i) { var d = i.details || {}; return i.assessment_status === 'released' || d.result_release === 'released'; };
@@ -574,6 +581,7 @@
     sendBulk = [];
     var nowRows = rows.filter(function (r) { return r.plan.group === 'now'; }); var waitRows = rows.filter(function (r) { return r.plan.group === 'wait'; });
     var cnt = function (a) { return nowRows.filter(function (r) { return r.plan.act === a; }).length; };
+    state.sendNow = nowRows.length; setTimeout(function () { showPending(state.sendNow); }, 0);   // owner, 19 Dec: the number of results waiting for a press is always visible: menu, tab title and app icon
     var list = function (rs, empty) { return rs.length ? h('div', null, rs.map(function (r) { return sendRow(r.i, r.plan); })) : h('p', { class: 'note', text: empty }); };
     var bulkMsg = h('p', { class: 'note', role: 'status' });
     var bulkBtn = h('button', { class: 'btn bigbtn', type: 'button', text: 'Send all steps that are ready (' + (cnt('submit') + cnt('advisor')) + ')', onclick: function () {
@@ -2224,7 +2232,25 @@
         h('button', { class: 'btn secondary', type: 'button', text: 'Cancel', onclick: function () { dlg.close(); } })));
     document.body.appendChild(dlg); dlg.addEventListener('close', function () { dlg.remove(); }); dlg.showModal();
   }
+  // owner, 19 Dec: a result below the pass mark must not go to the client before the facilitator confirms the video CV and the client's photos or videos are saved in the Google Drive
   function confirmRelease(b, msg) {
+    api('GET', '/ui/api/booking/' + b.id + '/interviewer-score').then(function (r) {
+      var sc = r && r.score; var v = r && r.video; var crit = (r && r.criteria) || []; var max = crit.reduce(function (t, c) { return t + c.max; }, 0);
+      var total = v && v.approved_at && v.final_total != null ? v.final_total : sc ? sc.total : null;
+      if (total == null || !max || ivResultWord(total, max) === 'Passed') return confirmReleaseGo(b, msg);
+      var word = ivResultWord(total, max); var reassessed = !!(v && v.approved_at && v.outcome === 'reassessed');
+      var ok = h('input', { type: 'checkbox', id: 'drive-ok' }); var go = h('button', { class: 'btn', type: 'button', id: 'drive-go', text: 'Continue to release', disabled: !reassessed });
+      if (!reassessed) ok.addEventListener('change', function () { go.disabled = !ok.checked; });
+      var dlg = h('dialog', { id: 'below-pass-dialog' }, h('h3', { text: 'This result is below the pass mark: ' + total + ' of ' + max + ' (' + word + ')' }),
+        h('p', { text: reassessed ? 'The video CV was received and the interview was scored again. The new score is ' + total + ' (' + word + ').' : v && v.approved_at ? 'The video CV review was closed without a video CV.' : 'No video CV review has been finished for this interview.' }),
+        h('div', { class: 'dupwarn' }, h('strong', { text: 'Before this goes to the client, check the Google Drive: ' }), 'is the client\'s video CV, and any photos or videos of the client, saved there? If the video CV came after the interview, score the interview again first, then release.'),
+        reassessed ? null : h('label', { class: 'checkline' }, ok, ' I checked the Google Drive. The video CV and the client\'s photos or videos are saved there, or the client has none.'),
+        h('div', { class: 'ivsubmit' }, go, h('button', { class: 'btn secondary', type: 'button', text: 'Not yet: open the video CV review', onclick: function () { dlg.close(); dlg.remove(); openDrawer(b.id); } }), h('button', { class: 'btn secondary', type: 'button', text: 'Cancel', onclick: function () { dlg.close(); dlg.remove(); } })));
+      go.addEventListener('click', function () { dlg.close(); dlg.remove(); confirmReleaseGo(b, msg); });
+      document.body.appendChild(dlg); dlg.showModal();
+    }).catch(function () { confirmReleaseGo(b, msg); });   // if the check cannot be made, the normal release steps (preview, confirmation) still apply
+  }
+  function confirmReleaseGo(b, msg) {
     var wait = h('dialog', { id: 'release-wait' }, h('h3', { text: 'Getting the result ready...' }), h('div', { class: 'progbar' }, h('i')), h('p', { class: 'note', text: 'The company is preparing the result design. This can take up to 30 seconds. Please do not close this page and do not press the button again.' }));
     document.body.appendChild(wait); wait.showModal(); var closeWait = function () { if (wait.parentNode) { try { wait.close(); } catch (e) { /* already closed */ } wait.remove(); } };
     api('GET', '/ui/api/booking/' + b.id + '/preview').then(function (p) {
@@ -2234,7 +2260,7 @@
       var recAct = ((p.workspace && p.workspace.actions) || []).filter(function (a) { return a.id === 'change_recipient'; })[0]; var recBtn = null;
       if (recAct) recBtn = h('button', { class: 'btn secondary', type: 'button', id: 'change-recipient-btn', text: recAct.label || 'Change recipient', onclick: function () {
         askDialog({ title: recAct.label || 'Change recipient', text: recAct.confirm || '', kind: 'recipient', reasonLabel: recAct.reason_label, bookingId: b.id }).then(function (params) {
-          if (!params) return; return api('POST', '/ui/api/booking/' + b.id + '/action', { action: recAct.id, params: params }).then(function () { var old = document.getElementById('release-dialog'); if (old) { old.close(); old.remove(); } confirmRelease(b, msg); }).catch(function (x) { msg.className = 'err'; msg.textContent = friendlyError(x, b); });
+          if (!params) return; return api('POST', '/ui/api/booking/' + b.id + '/action', { action: recAct.id, params: params }).then(function () { var old = document.getElementById('release-dialog'); if (old) { old.close(); old.remove(); } confirmReleaseGo(b, msg); }).catch(function (x) { msg.className = 'err'; msg.textContent = friendlyError(x, b); });
         }); } });
       var dupBox = dupList.length ? h('input', { type: 'checkbox', id: 'release-dup-ok', onchange: function (e) { var cb = document.getElementById('release-confirm'); if (cb) cb.disabled = !(e.target.checked && brandOk(p)); } }) : null;
       var dupNote = dupList.length ? h('div', { class: 'dupwarn' }, h('strong', { text: 'This client has another interview:' }), h('ul', null, dupList.map(function (x) { return h('li', { text: dupText(x) }); })), h('label', null, dupBox, ' I checked: this is NOT a second result for the same client.')) : null;
@@ -3412,8 +3438,8 @@
         MENU_ORDER.forEach(function (id) {
           if (MENU_GROUPS[id]) {
             var mem = MENU_GROUPS[id][1].filter(function (m) { return byId[m]; }); if (!mem.length) return; mem.forEach(function (m) { used[m] = true; });
-            var cnt = id === 'problems' ? (state.conflictsUnread || 0) + (state.exceptionsPending || 0) + (state.warnDup || 0) : id === 'sendg' ? (state.scoresWaiting || 0) : id === 'after' ? (state.warnAcc || 0) : 0;
-            out.push(h('button', { role: 'tab', type: 'button', 'aria-selected': String(mem.indexOf(state.tab) >= 0), 'data-tab': mem[0], text: MENU_GROUPS[id][0] + (cnt > 0 ? ' (' + cnt + ')' : ''), onclick: function () { state.tab = mem.indexOf(state.tab) >= 0 ? state.tab : mem[0]; state.tabPicked = true; state.fx = true; refresh(); } }));
+            var cnt = id === 'problems' ? (state.conflictsUnread || 0) + (state.exceptionsPending || 0) + (state.warnDup || 0) : id === 'sendg' ? (typeof state.sendNow === 'number' ? state.sendNow : (state.scoresWaiting || 0)) : id === 'after' ? (state.warnAcc || 0) : 0;
+            out.push(h('button', { role: 'tab', type: 'button', 'aria-selected': String(mem.indexOf(state.tab) >= 0), 'data-tab': mem[0], class: cnt > 0 ? 'hasn' : '', text: MENU_GROUPS[id][0] + (cnt > 0 ? ' (' + cnt + ')' : ''), onclick: function () { state.tab = mem.indexOf(state.tab) >= 0 ? state.tab : mem[0]; state.tabPicked = true; state.fx = true; refresh(); } }));
           } else if (byId[id]) { used[id] = true; out.push(mkTab(byId[id])); }
         });
         var rest = tabs.filter(function (t) { return !used[t[0]] && !(staff && HIDE_FOR_STAFF.indexOf(t[0]) >= 0); });

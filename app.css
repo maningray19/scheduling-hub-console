@@ -906,3 +906,8 @@ nav.tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px rgba(82, 219, 197,
 
 @media (min-width: 1150px) { body.splitview #main { margin-right: min(640px, 46vw); } body.splitview .drawer { box-shadow: -8px 0 30px -12px #0006; } }
 .sendrow.active { outline: 3px solid #0b8a8f; }
+
+/* owner, 19 Dec: a menu item with something waiting is easy to see */
+nav.tabs button.hasn { font-weight: 800; box-shadow: inset 4px 0 0 #d92d20; }
+nav.tabs button.hasn:not([aria-selected="true"]) { color: #b42318; }
+#below-pass-dialog { max-width: 640px; } #below-pass-dialog .checkline { display: block; margin: 12px 0; font-weight: 600; }
