@@ -130,8 +130,10 @@
     });
   }
   if (window.MutationObserver) new MutationObserver(function () { labelTables(); enterScreen(); fitAll(); }).observe(document.documentElement, { childList: true, subtree: true });
+  if (typeof document !== 'undefined' && document.addEventListener) {   // (kept guarded so the code can also be evaluated without a page)
   document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'TEXTAREA') fitAll(); }, true);
   document.addEventListener('toggle', fitAll, true); window.addEventListener('resize', fitAll);
+  }
   function resetInterviewerDialog() {
     var old = document.getElementById('reset-dialog'); if (old) old.remove();
     var out = h('div'); var msg = h('p', { class: 'err', role: 'alert' });
@@ -207,10 +209,11 @@
     bar.querySelector('span').textContent = busyWhat + '... ' + sec + ' s' + (sec >= 6 ? '. This can take up to 30 seconds. Please do not press the button again.' : '');
   }
   function busyOn(what) {
+    if (typeof document === 'undefined') return;   // (evaluated without a page, for example by the tests)
     busyN++; busyWhat = what;
     if (busyN === 1) { busyT0 = Date.now(); var bar = document.getElementById('busybar'); if (!bar) { bar = h('div', { id: 'busybar', role: 'status', 'aria-live': 'polite' }, h('i', { class: 'busyspin' }), h('span', { text: '' })); document.body.appendChild(bar); } bar.style.display = 'flex'; busyDraw(); busyTimer = setInterval(busyDraw, 500); }
   }
-  function busyOff() { busyN = Math.max(0, busyN - 1); if (busyN === 0) { clearInterval(busyTimer); busyTimer = null; var bar = document.getElementById('busybar'); if (bar) bar.style.display = 'none'; } }
+  function busyOff() { if (typeof document === 'undefined') return; busyN = Math.max(0, busyN - 1); if (busyN === 0) { clearInterval(busyTimer); busyTimer = null; var bar = document.getElementById('busybar'); if (bar) bar.style.display = 'none'; } }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function todayDubai() { return new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10); }
   function addDays(ds, n) { var d = new Date(ds + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -1843,7 +1846,7 @@
   }
   function openDrawer(id) {
     var seed = limited() ? null : (state.items || []).concat(state.wide || []).filter(function (i) { return i.id === id; })[0];   // the calendar already knows the core's facts: show them at once
-    var dr = { id: id, loading: !seed }; if (seed) { dr.b = Object.assign({}, seed, { events: seed.events || [] }); dr.seeded = true; } state.drawer = dr; renderMain(); if (!limited()) startViewPing();
+    var dr = { id: id, loading: !seed }; if (seed) { dr.b = Object.assign({}, seed, { events: seed.events || [] }); dr.seeded = true; } state.drawer = dr; renderMain(); if (!limited()) if (typeof startViewPing === 'function') startViewPing();
     if (seed) { loadDrawerExtras(id, dr.b); loadDupes(id, dr.b); }
     return api('GET', limited() ? '/ui/api/interviewer/interview/' + id : '/ui/api/booking/' + id).then(function (b) {
       if (state.drawer !== dr) return;
