@@ -918,3 +918,14 @@ nav.tabs button.hasn:not([aria-selected="true"]) { color: #b42318; }
 .tk.done { background: #e4f6f1; border-color: #087c78; color: #065f5b; font-weight: 600; }
 .tk.acc { background: #0f8f62; border-color: #0f8f62; color: #fff; font-weight: 800; }
 .tk.rej { background: #fde8e6; border-color: #d92d20; color: #b42318; font-weight: 800; }
+
+/* owner, 19 Dec: compact interview panel with folded parts */
+.dfold { border: 1px solid var(--line, #dfe5f1); border-radius: 12px; margin: 10px 0; background: var(--panel, #fff); }
+.dfold > summary { cursor: pointer; padding: 11px 14px; font-weight: 700; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+.dfold > summary::-webkit-details-marker { display: none; }
+.dfold > summary::after { content: '\25BE'; color: var(--muted, #5b6684); transition: transform .15s; }
+.dfold[open] > summary::after { transform: rotate(180deg); }
+.dfold > :not(summary) { margin-left: 14px; margin-right: 14px; }
+.dfold > :last-child { margin-bottom: 12px; }
+.dfold > .card, .dfold > section.card { border: 0; box-shadow: none; padding-left: 0; padding-right: 0; margin-left: 14px; margin-right: 14px; }
+.dfold .timeline { margin-top: 4px; }

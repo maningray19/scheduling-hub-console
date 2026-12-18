@@ -2026,8 +2026,36 @@
     if (!isHistory(b)) box.appendChild(h('div', { class: 'actions' }, h('button', { class: 'btn secondary', type: 'button', id: 'preview-btn', text: 'Preview assessment form (' + b.company + ' branding)', onclick: function () { showPreview(b, msg); } })));
     box.appendChild(msg);
     var wsCard = workspaceCard(b, dr, msg); if (wsCard) box.appendChild(wsCard);
-    box.appendChild(h('h3', { text: 'History' }));
-    box.appendChild(h('ul', { class: 'timeline' }, (b.events || []).map(function (e) { return h('li', { text: localDate(e.at) + ' ' + localTime(e.at) + ' - ' + e.event.replace(/_/g, ' ') }); })));
+    var histList = h('ul', { class: 'timeline' }, (b.events || []).map(function (e) { return h('li', { text: localDate(e.at) + ' ' + localTime(e.at) + ' - ' + e.event.replace(/_/g, ' ') }); }));
+    box.appendChild(foldBox('History (' + (b.events || []).length + ')', [histList], false));   // owner, 19 Dec: history is folded, it only takes space when opened
+    return tidyDrawer(box);
+  }
+  // owner, 19 Dec: the interview panel is compact: what matters is open, the rest folds. A folded part keeps its open or closed state while the panel refreshes itself.
+  function foldBox(title, nodes, open) {
+    state.dfold = state.dfold || {}; var det = h('details', { class: 'dfold' }, h('summary', { text: title }));
+    (Array.isArray(nodes) ? nodes : [nodes]).forEach(function (n) { if (n) det.appendChild(n); });
+    var key = title.replace(/\s*\(.*$/, ''); det.open = state.dfold[key] != null ? state.dfold[key] : !!open;
+    det.addEventListener('toggle', function () { state.dfold[key] = det.open; });
+    return det;
+  }
+  function tidyDrawer(box) {
+    try {
+      var fold = function (sel, title, open) { var n = box.querySelector(sel); if (!n || n.closest('.dfold')) return; var det = foldBox(title, [], open); n.parentNode.insertBefore(det, n); det.appendChild(n); };
+      var anchor = box.querySelector(':scope > .wherecard, :scope > .stepscard, :scope > .ivaira, :scope > dl.kv');   // the next step and its buttons come first, right after the alerts
+      var rb = box.querySelector(':scope > .actions #release-btn'); var acts = rb ? rb.parentNode : null;
+      if (anchor) [box.querySelector(':scope > p.nextstep'), box.querySelector(':scope > #relcard'), box.querySelector(':scope > p.legend'), box.querySelector(':scope > details.btnhelp'), acts].forEach(function (n) { if (n && n !== anchor) box.insertBefore(n, anchor); });
+      var dl = box.querySelector(':scope > dl.kv');
+      if (dl) {   // the facts that matter stay; the rest sits under "More details"
+        var keep = /^(Interview|Interview status|Job position|Program applied|Country applied|Salary|Advisor|Counselor|Documents|Assessment status|Advisor confirmation|Counselor confirmation|Client e-mail|Client mobile|Client WhatsApp)$/;
+        var main = h('dl', { class: 'kv' }); var more = h('dl', { class: 'kv' }); var kids = Array.prototype.slice.call(dl.children);
+        for (var i = 0; i + 1 < kids.length; i += 2) (keep.test(kids[i].textContent.trim()) ? main : more).appendChild(kids[i]), (keep.test(kids[i].textContent.trim()) ? main : more).appendChild(kids[i + 1]);
+        dl.parentNode.insertBefore(main, dl); dl.remove();
+        if (more.children.length) { var det = foldBox('More details (' + more.children.length / 2 + ')', [more], false); main.parentNode.insertBefore(det, main.nextSibling); }
+      }
+      fold('.card.tracking', 'Full tracking list with times', false);
+      fold('.interview-workflow', 'Company workflow and guidance', false);
+      fold('.card.workspace', 'Sending schedule and company functions', false);
+    } catch (e) { /* the panel stays as built */ }
     return box;
   }
   // Tolerant of what each company's system returns: missing fields show a dash; "brand_matches_company" blocks only when a company says false.
