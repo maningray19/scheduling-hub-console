@@ -911,3 +911,10 @@ nav.tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px rgba(82, 219, 197,
 nav.tabs button.hasn { font-weight: 800; box-shadow: inset 4px 0 0 #d92d20; }
 nav.tabs button.hasn:not([aria-selected="true"]) { color: #b42318; }
 #below-pass-dialog { max-width: 640px; } #below-pass-dialog .checkline { display: block; margin: 12px 0; font-weight: 600; }
+
+/* owner, 19 Dec: what happened to the result e-mail, at a glance (Results sent) */
+.trk { display: flex; flex-wrap: wrap; gap: 4px; min-width: 260px; }
+.tk { border: 1px solid var(--line, #dfe5f1); border-radius: 12px; padding: 2px 8px; font-size: 12px; color: var(--muted, #5b6684); white-space: nowrap; background: transparent; }
+.tk.done { background: #e4f6f1; border-color: #087c78; color: #065f5b; font-weight: 600; }
+.tk.acc { background: #0f8f62; border-color: #0f8f62; color: #fff; font-weight: 800; }
+.tk.rej { background: #fde8e6; border-color: #d92d20; color: #b42318; font-weight: 800; }

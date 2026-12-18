@@ -710,6 +710,16 @@
   var RES_SENT = { sent: ['Results sent', function () { return true; }], delivered: ['Received (e-mail delivered)', function (i) { return resDeliv(resEv(i)); }], opened: ['Opened', function (i) { var e = resEv(i); return !!(e.opened || e.accepted || e.rejected); }],
     accepted: ['Accepted', function (i) { return !!resEv(i).accepted; }], rejected: ['Rejected', function (i) { return !!resEv(i).rejected; }], ignored: ['Ignored', function (i) { return i.state === 'ignored'; }],
     bounced: ['Not delivered', function (i) { return i.state === 'bounced'; }], waiting: ['Waiting for company report', function (i) { return i.state === 'waiting_for_company'; }] };
+  // owner, 19 Dec: one look shows what happened to the result e-mail and when (Dubai time): released, sent, delivered, opened, answered
+  function trackStrip(i, ev) {
+    var t = function (iso) { return iso ? localDate(iso).slice(5) + ' ' + localTime(iso) : ''; };
+    var rel = i.released_at || i.outside_released_at; var delivered = resDeliv(ev); var answered = ev.accepted || ev.rejected;
+    var pill = function (label, ok, iso, cls) { return h('span', { class: 'tk' + (ok ? ' done' : '') + (cls ? ' ' + cls : ''), title: ok && iso ? label + ' ' + t(iso) + ' (Dubai)' : '' }, (ok ? '\u2713 ' : '') + label + (ok && iso ? ' ' + t(iso) : ''), ok && !iso ? ' (time not reported)' : ''); };
+    var out = h('div', { class: 'trk' }, pill('Released', !!rel, rel), pill('E-mail sent', !!ev.email_sent, ev.email_sent), pill('Received', delivered, ev.email_delivered), pill('Opened', !!(ev.opened || answered), ev.opened));
+    if (ev.accepted) out.appendChild(pill('ACCEPTED', true, ev.accepted, 'acc')); else if (ev.rejected) out.appendChild(pill('REJECTED', true, ev.rejected, 'rej')); else out.appendChild(pill('Client answer', false, null));
+    if (ev.email_bounced && !delivered) out.appendChild(h('span', { class: 'tk rej', text: 'NOT DELIVERED' + (ev.email_bounced ? ' ' + t(ev.email_bounced) : '') }));
+    return out;
+  }
   function resItemRow(i) {
     var ev = resEv(i); var d = function (k) { return ev[k] ? localDate(ev[k]) + ' ' + localTime(ev[k]) : ''; }; var out = []; var at = i.released_at || i.outside_released_at;
     if (at) out.push((i.sent_outside ? 'Sent from the company\'s own system ' : 'Released ') + localDate(at) + ' ' + localTime(at));
@@ -723,7 +733,7 @@
     if (mixed) notes.push(mixed);
     var who = i.client_name || (i.details_unavailable ? 'Details unavailable' : (i.history ? 'Client ' + String(i.client_ref || '').slice(0, 10) + ' (earlier record)' : '-'));
     return h('tr', null, h('td', { text: localDate(i.start) + ' ' + localTime(i.start) }), h('td', null, h('span', { class: 'co ' + i.company, text: i.company })), h('td', { text: who }), h('td', { text: i.advisor_name || (i.advisor_ref ? 'Name not yet received' : '-') }),
-      h('td', { text: statusLabel(i.status || 'completed') }), h('td', { text: ASSESS[i.assessment_status] || (i.state ? 'Released' : '-') }), h('td', { text: out.join(' - ') || '-' }), h('td', { class: notes.length ? 'warn' : '', text: notes.join('. ') }));
+      h('td', { text: statusLabel(i.status || 'completed') }), h('td', { text: ASSESS[i.assessment_status] || (i.state ? 'Released' : '-') }), h('td', { class: 'trkcell' }, out.length || resSentOut(i) ? trackStrip(i, ev) : '-'), h('td', { class: notes.length ? 'warn' : '', text: notes.join('. ') }));
   }
   function resAgo(iso) { if (!iso) return 'no report yet'; var m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
   function resFreshLine() {
