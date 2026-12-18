@@ -903,3 +903,6 @@ nav.tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px rgba(82, 219, 197,
 .substrip { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; } .subtab { border: 1px solid #b9c9c9; background: #fff; border-radius: 999px; padding: 8px 14px; font-weight: 700; cursor: pointer; } .subtab[aria-selected="true"] { background: #0b8a8f; color: #fff; border-color: #0b8a8f; }
 
 .stepno { margin: 4px 0; font-weight: 800; font-size: 14px; } .stepno.now { color: #0b6b70; } .stepno.wait { color: #6b7280; } .fixsteps { margin: 6px 0 8px 18px; font-weight: 500; } .sendmsg.err { background: #fff1f0; border: 1px solid #e0786f; border-radius: 10px; padding: 10px 12px; color: #6a1b14; } .howto ol { margin: 6px 0 6px 18px; }
+
+@media (min-width: 1150px) { body.splitview #main { margin-right: min(640px, 46vw); } body.splitview .drawer { box-shadow: -8px 0 30px -12px #0006; } }
+.sendrow.active { outline: 3px solid #0b8a8f; }

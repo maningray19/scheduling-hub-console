@@ -556,7 +556,7 @@
     if (btn && (plan.act === 'submit' || plan.act === 'advisor')) sendBulk.push({ i: i, plan: plan, btn: btn, msg: msg });
     var stepNo = { submit: 'Step 1 of 3: send the score', advisor: 'Step 2 of 3: ask for confirmation', release: 'Step 3 of 3: release to the client', open: plan.group === 'now' ? 'Step 0: mark what happened' : 'Waiting - nothing to press' }[plan.act];
     var pips = h('ol', { class: 'pips', 'aria-label': 'Progress' }, SEND_STEPS.map(function (t, k) { return h('li', { class: k < plan.done ? 'pdone' : k === plan.done ? 'pnow' : '', text: t }); }));
-    var opn = h('button', { class: 'btn secondary', type: 'button', text: plan.act === 'open' ? plan.btn : 'Open details', onclick: function () { state.tab = 'calendar'; openDrawer(i.id); } });
+    var opn = h('button', { class: 'btn secondary', type: 'button', text: plan.act === 'open' ? plan.btn : 'Open details', onclick: function () { openDrawer(i.id); } });   // owner, 19 Dec: opens beside the list, no page change
     var vw = (state.tabData.viewing || []).filter(function (x) { return x.booking_id === i.id; });
     return h('div', { class: 'sendrow ' + plan.group },
       vw.length ? h('p', { class: 'viewchip' }, vw.map(function (x) { return x.name; }).join(' and ') + ' has this open now') : null,
@@ -1894,7 +1894,7 @@
   }
   function drawerEl() {
     var dr = state.drawer; if (!dr) return null;
-    var close = h('button', { class: 'btn secondary', type: 'button', text: 'Close', id: 'drawer-close', onclick: function () { state.drawer = null; renderMain(); } });
+    var close = h('button', { class: 'btn secondary', type: 'button', text: 'Close', id: 'drawer-close', onclick: function () { state.drawer = null; renderMain(); if (state.tab === 'send') refreshTab(true); } });
     var box = h('aside', { class: 'drawer' + (dr.shown ? ' still' : ''), role: 'dialog', 'aria-label': 'Interview details' }, close); dr.shown = true;
     if (dr.loading) { box.appendChild(h('p', { text: 'Loading...' })); return box; }
     if (dr.error) { box.appendChild(h('p', { class: 'err', role: 'alert', text: dr.error })); box.appendChild(h('button', { class: 'btn secondary', type: 'button', text: 'Retry interview details', onclick: function () { openDrawer(dr.id); } })); return box; }
@@ -3563,6 +3563,7 @@
   }
   function renderMain() {
     var m = document.getElementById('main'); if (!m) return;
+    document.body.classList.toggle('splitview', !!state.drawer && !limited());   // wide screens: list on the left, details on the right
     if (limited()) { if (iv.items === null) { if (!ivGuideSeen() && !iv.guideShown) { iv.page = 'guide'; iv.guideShown = true; } ivLoad(); } if (!(iv.id && document.getElementById('ivw'))) ivRender(); updateNoticesUi(); return; }   // D-68: the interviewer has his own screens; a background refresh never rebuilds the workspace he is typing in
     if (state.tab === 'tutorials' && !state.forceRender) { var pv = m.querySelector('video'); if (pv && !pv.paused && !pv.ended) { updateNoticesUi(); return; } }
     m.textContent = '';
