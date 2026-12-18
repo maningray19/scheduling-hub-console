@@ -929,3 +929,13 @@ nav.tabs button.hasn:not([aria-selected="true"]) { color: #b42318; }
 .dfold > :last-child { margin-bottom: 12px; }
 .dfold > .card, .dfold > section.card { border: 0; box-shadow: none; padding-left: 0; padding-right: 0; margin-left: 14px; margin-right: 14px; }
 .dfold .timeline { margin-top: 4px; }
+
+/* owner, 19 Dec: one Menu button instead of Tour, Passkey, Reset interviewer, Refresh and Sign out along the top */
+details.acct { position: relative; margin-left: auto; }
+details.acct > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+details.acct > summary::-webkit-details-marker { display: none; }
+.acct-panel { position: absolute; right: 0; top: calc(100% + 8px); min-width: 280px; z-index: 60; background: var(--panel, #fff); color: var(--fg, #141a2e); border: 1px solid var(--line, #dfe5f1); border-radius: 14px; box-shadow: 0 18px 40px -12px #0007; padding: 8px; display: grid; gap: 6px; }
+.acct-panel .acct-item { text-align: left; justify-content: flex-start; width: 100%; color: var(--fg, #141a2e); background: transparent; border-color: var(--line, #dfe5f1); }
+.acct-panel .acct-item:hover { background: var(--panel2, #f6f8fd); }
+.acct-panel .acct-out { color: #b42318; font-weight: 700; }
+.topbar .wc .wc-city { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

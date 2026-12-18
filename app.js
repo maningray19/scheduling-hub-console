@@ -2328,7 +2328,7 @@
     ['East Asia', [['jp-tokyo', 'Japan', 'Tokyo', 'Asia/Tokyo'], ['kr-seoul', 'South Korea', 'Seoul', 'Asia/Seoul'], ['cn-beijing', 'China', 'Beijing', 'Asia/Shanghai'], ['hk-hong-kong', 'Hong Kong', 'Hong Kong', 'Asia/Hong_Kong'], ['tw-taipei', 'Taiwan', 'Taipei', 'Asia/Taipei']]],
     ['Middle East and North Africa', [['jo-amman', 'Jordan', 'Amman', 'Asia/Amman'], ['eg-cairo', 'Egypt', 'Cairo', 'Africa/Cairo'], ['tr-istanbul', 'Turkey', 'Istanbul', 'Europe/Istanbul'], ['lb-beirut', 'Lebanon', 'Beirut', 'Asia/Beirut']]],
     ['South Asia', [['in-new-delhi', 'India', 'New Delhi', 'Asia/Kolkata'], ['pk-islamabad', 'Pakistan', 'Islamabad', 'Asia/Karachi'], ['bd-dhaka', 'Bangladesh', 'Dhaka', 'Asia/Dhaka'], ['np-kathmandu', 'Nepal', 'Kathmandu', 'Asia/Kathmandu'], ['lk-colombo', 'Sri Lanka', 'Colombo', 'Asia/Colombo']]],
-    ['Europe', [['gb-london', 'United Kingdom', 'London', 'Europe/London'], ['pl-warsaw', 'Poland', 'Warsaw', 'Europe/Warsaw'], ['de-berlin', 'Germany', 'Berlin', 'Europe/Berlin'], ['fr-paris', 'France', 'Paris', 'Europe/Paris'], ['it-rome', 'Italy', 'Rome', 'Europe/Rome'], ['al-tirana', 'Albania', 'Tirana', 'Europe/Tirane'], ['fi-helsinki', 'Finland', 'Helsinki', 'Europe/Helsinki'], ['dk-copenhagen', 'Denmark', 'Copenhagen', 'Europe/Copenhagen'], ['ch-zurich', 'Switzerland', 'Zurich', 'Europe/Zurich'], ['nl-amsterdam', 'Netherlands', 'Amsterdam', 'Europe/Amsterdam'], ['es-madrid', 'Spain', 'Madrid', 'Europe/Madrid'], ['pt-lisbon', 'Portugal', 'Lisbon', 'Europe/Lisbon'], ['gr-athens', 'Greece', 'Athens', 'Europe/Athens']]],
+    ['Europe', [['gb-london', 'United Kingdom', 'London', 'Europe/London'], ['pl-warsaw', 'Poland', 'Warsaw', 'Europe/Warsaw'], ['de-berlin', 'Germany', 'Berlin', 'Europe/Berlin'], ['fr-paris', 'France', 'Paris', 'Europe/Paris'], ['it-rome', 'Italy', 'Rome', 'Europe/Rome'], ['al-tirana', 'Albania', 'Tirana', 'Europe/Tirane'], ['fi-helsinki', 'Finland', 'Helsinki', 'Europe/Helsinki'], ['dk-copenhagen', 'Denmark', 'Copenhagen', 'Europe/Copenhagen'], ['ch-zurich', 'Switzerland', 'Zurich', 'Europe/Zurich'], ['nl-amsterdam', 'Netherlands', 'Amsterdam', 'Europe/Amsterdam'], ['es-madrid', 'Spain', 'Madrid', 'Europe/Madrid'], ['pt-lisbon', 'Portugal', 'Lisbon', 'Europe/Lisbon'], ['gr-athens', 'Greece', 'Athens', 'Europe/Athens'], ['no-oslo', 'Norway', 'Oslo', 'Europe/Oslo'], ['se-stockholm', 'Sweden', 'Stockholm', 'Europe/Stockholm'], ['hr-zagreb', 'Croatia', 'Zagreb', 'Europe/Zagreb'], ['cz-prague', 'Czechia', 'Prague', 'Europe/Prague'], ['lv-riga', 'Latvia', 'Riga', 'Europe/Riga'], ['lt-vilnius', 'Lithuania', 'Vilnius', 'Europe/Vilnius'], ['ee-tallinn', 'Estonia', 'Tallinn', 'Europe/Tallinn'], ['hu-budapest', 'Hungary', 'Budapest', 'Europe/Budapest'], ['ro-bucharest', 'Romania', 'Bucharest', 'Europe/Bucharest'], ['bg-sofia', 'Bulgaria', 'Sofia', 'Europe/Sofia'], ['rs-belgrade', 'Serbia', 'Belgrade', 'Europe/Belgrade'], ['sk-bratislava', 'Slovakia', 'Bratislava', 'Europe/Bratislava'], ['si-ljubljana', 'Slovenia', 'Ljubljana', 'Europe/Ljubljana'], ['at-vienna', 'Austria', 'Vienna', 'Europe/Vienna'], ['be-brussels', 'Belgium', 'Brussels', 'Europe/Brussels'], ['ie-dublin', 'Ireland', 'Dublin', 'Europe/Dublin'], ['mt-valletta', 'Malta', 'Valletta', 'Europe/Malta'], ['cy-nicosia', 'Cyprus', 'Nicosia', 'Asia/Nicosia'], ['is-reykjavik', 'Iceland', 'Reykjavik', 'Atlantic/Reykjavik'], ['lu-luxembourg', 'Luxembourg', 'Luxembourg', 'Europe/Luxembourg'], ['ua-kyiv', 'Ukraine', 'Kyiv', 'Europe/Kyiv'], ['ba-sarajevo', 'Bosnia and Herzegovina', 'Sarajevo', 'Europe/Sarajevo'], ['me-podgorica', 'Montenegro', 'Podgorica', 'Europe/Podgorica'], ['mk-skopje', 'North Macedonia', 'Skopje', 'Europe/Skopje']]],
     ['North America', [['ca-toronto', 'Canada', 'Toronto', 'America/Toronto'], ['ca-vancouver', 'Canada', 'Vancouver', 'America/Vancouver'], ['ca-calgary', 'Canada', 'Calgary', 'America/Edmonton'], ['ca-halifax', 'Canada', 'Halifax', 'America/Halifax'], ['us-new-york', 'United States', 'New York', 'America/New_York'], ['us-los-angeles', 'United States', 'Los Angeles', 'America/Los_Angeles'], ['us-chicago', 'United States', 'Chicago', 'America/Chicago']]],
     ['Oceania', [['au-sydney', 'Australia', 'Sydney', 'Australia/Sydney'], ['au-melbourne', 'Australia', 'Melbourne', 'Australia/Melbourne'], ['au-perth', 'Australia', 'Perth', 'Australia/Perth'], ['au-brisbane', 'Australia', 'Brisbane', 'Australia/Brisbane'], ['nz-auckland', 'New Zealand', 'Auckland', 'Pacific/Auckland']]]
   ];
@@ -2351,12 +2351,20 @@
   function wcDiffText(min) { if (min === 0) return 'Same time as UAE'; var a = Math.abs(min); var hh = Math.floor(a / 60); var mm = a % 60; var amt = hh + (mm ? ' h ' + mm + ' min' : (hh === 1 ? ' hour' : ' hours')); if (mm) amt = hh + ' h ' + mm + ' min'; return amt + (min > 0 ? ' ahead of UAE' : ' behind UAE'); }
   function wcDayTag(pt, home) { var a = Date.UTC(pt.y, pt.mo - 1, pt.d), b = Date.UTC(home.y, home.mo - 1, home.d); return a === b ? 'Today' : (a < b ? 'Yesterday' : 'Tomorrow'); }
   function wcUtc(min) { var a = Math.abs(min); return 'UTC' + (min < 0 ? '-' : '+') + (Math.floor(a / 60) < 10 ? '0' : '') + Math.floor(a / 60) + ':' + (a % 60 < 10 ? '0' : '') + (a % 60); }
+  // owner, 19 Dec: the top strip shows the countries the clients applied to most (from the interviews on the list), not a fixed list of cities
+  function topClockIds() {
+    var cnt = {}; (state.wide || []).forEach(function (i) { var c = i.details && i.details.country_applied; if (c) { c = String(c).trim().toLowerCase(); cnt[c] = (cnt[c] || 0) + 1; } });
+    var ids = []; var n = {}; Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).forEach(function (c) { if (ids.length >= 7) return; var p = WC_ALL.filter(function (x) { return x.country.toLowerCase() === c && x.id !== 'ae-dubai'; })[0]; if (p) { ids.push(p.id); n[p.id] = cnt[c]; } });
+    try { if (ids.length) window.localStorage.setItem('pic_wc_top', JSON.stringify({ ids: ids, n: n })); else { var v = JSON.parse(window.localStorage.getItem('pic_wc_top') || 'null'); if (v && Array.isArray(v.ids) && v.ids.length) { v.ids.forEach(function (id) { if (wcPlace(id)) { ids.push(id); n[id] = (v.n || {})[id]; } }); } } } catch (e) { /* not kept */ }
+    return { ids: ids, n: n };
+  }
   function worldClock(ids) {
+    var top = ids ? null : topClockIds(); if (top && top.ids.length) ids = top.ids;
     var now = new Date(); var home = wcParts('Asia/Dubai', now);
     var uae = h('button', { class: 'wc wc-uae', type: 'button', title: 'UAE local time. Open the World clock', onclick: function () { if (limited()) { iv.id = null; iv.page = 'clock'; ivRender(); return; } state.tab = 'worldclock'; state.fx = true; refresh(); } },
       h('span', { class: 'wc-city', text: 'UAE' }), h('span', { class: 'wc-time wc-secs', 'data-tz': 'Asia/Dubai', 'data-secs': '1', text: wcTime(home, true) }), h('span', { class: 'wc-date', 'data-tz': 'Asia/Dubai', text: home.wd + ', ' + WC_MONTHS[home.mo - 1] + ' ' + home.d }));
-    var rest = (ids || wcFavs()).map(function (id) { var p = wcPlace(id); var pt = wcParts(p.tz, now); return h('div', { class: 'wc' }, h('span', { class: 'wc-city', text: p.city }), h('span', { class: 'wc-time', 'data-tz': p.tz, text: wcTime(pt, false) })); });
-    return h('div', { class: 'worldclock', role: 'group', 'aria-label': 'World clock, UAE time first' }, [uae].concat(rest));
+    var rest = (ids || wcFavs()).map(function (id) { var p = wcPlace(id); var pt = wcParts(p.tz, now); return h('div', { class: 'wc', title: top && top.n[id] ? p.country + ': ' + top.n[id] + ' interviews on the list' : p.country + ' (' + p.city + ')' }, h('span', { class: 'wc-city', text: top ? p.country : p.city }), h('span', { class: 'wc-time', 'data-tz': p.tz, text: wcTime(pt, false) })); });
+    return h('div', { class: 'worldclock', role: 'group', 'aria-label': ids === IV_CLOCK ? 'World clock, UAE time first' : 'Clocks of the countries clients applied to most, UAE time first' }, [uae].concat(rest));
   }
   // owner, 15 Dec: every page says in plain words what it is and who has to do what
   var PAGE_HELP = {
@@ -3455,6 +3463,20 @@
     api('GET', '/ui/api/editing-now').then(function (x) { var n = x.items || []; if (JSON.stringify(n) !== JSON.stringify(state.tabData.editing || [])) { state.tabData.editing = n; if (state.tab === 'scores' && !state.drawer) renderMain(); } }).catch(function () {});
   }, 6000);
   }
+  // owner, 19 Dec: Tour, Passkey, Reset interviewer, Refresh, Change password and Sign out sit in one Menu, not along the top bar
+  function acctMenu(u) {
+    var item = function (id, text, fn, extra) { return h('button', { class: 'btn secondary acct-item' + (extra || ''), type: 'button', id: id, text: text, role: 'menuitem', onclick: function (ev) { var d = ev.currentTarget.closest('details'); if (d) d.open = false; fn(); } }); };
+    var items = [];
+    if (limited()) items.push(item('pw-open', 'Change password', function () { state.changingPassword = true; render(); }));
+    else items.push(item('tour-btn', 'Tour (two-minute guide)', function () { if (window.PICTour) window.PICTour.start(); }, tourSeen() ? '' : ' hint'));
+    if (u.role === 'approver' || u.role === 'interviewer') items.push(item('passkey-btn', limited() ? 'Fingerprint / Face ID' : 'Passkey (fingerprint, Face ID, Windows Hello)', passkeyDialog));
+    if (u.role === 'approver') items.push(item('reset-btn', 'Reset interviewer', resetInterviewerDialog));
+    items.push(item('reload', '\u21bb Refresh the page', refreshPage));
+    items.push(item('logout', 'Sign out', function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); }, ' acct-out'));
+    var det = h('details', { class: 'acct' }, h('summary', { class: 'btn secondary', 'aria-label': 'Menu: tour, passkey, refresh, sign out', text: '\u2630 Menu' }), h('div', { class: 'acct-panel', role: 'menu' }, items));
+    if (!window.__acctClose) { window.__acctClose = true; document.addEventListener('click', function (e) { var d = document.querySelector('details.acct[open]'); if (d && !d.contains(e.target)) d.open = false; }); document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { var d = document.querySelector('details.acct[open]'); if (d) d.open = false; } }); }
+    return det;
+  }
   function mainShell() {
     var u = state.user; var frozen = state.controls && (state.controls.bookings_enabled === false || state.controls.releases_enabled === false);
     var tabs = limited() ? [] : TABS.filter(function (t) { if (t[0] === 'send') return u.role === 'facilitator' || u.role === 'approver'; if (t[0] === 'work') return u.role === 'facilitator'; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores', 'followups'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
@@ -3464,12 +3486,7 @@
       warnBar(),
       window.PIC_ENV === 'live' ? null : h('div', { class: 'synth', text: 'DEVELOPMENT BUILD - synthetic data only. Assessment templates shown are clearly marked placeholders, not approved templates.' }),
       h('header', { class: 'topbar' }, h('h1', { text: limited() ? 'Interviews' : 'Facilitator Command Center' }), limited() ? worldClock(IV_CLOCK) : worldClock(), h('span', { class: 'badge', text: limited() ? u.display_name : u.display_name + ' - ' + u.role }),
-        limited() ? h('button', { class: 'btn secondary', type: 'button', id: 'pw-open', text: 'Change password', onclick: function () { state.changingPassword = true; render(); } }) : null,
-        limited() ? null : h('button', { class: 'btn secondary' + (tourSeen() ? '' : ' hint'), type: 'button', id: 'tour-btn', text: 'Tour', title: 'A two-minute guided tour', onclick: function () { if (window.PICTour) window.PICTour.start(); } }),
-        u.role === 'approver' || u.role === 'interviewer' ? h('button', { class: 'btn secondary', type: 'button', id: 'passkey-btn', text: limited() ? 'Fingerprint / Face ID' : 'Passkey', onclick: passkeyDialog }) : null,
-        u.role === 'approver' ? h('button', { class: 'btn secondary', type: 'button', id: 'reset-btn', text: 'Reset interviewer', onclick: resetInterviewerDialog }) : null,
-        h('button', { class: 'btn secondary', type: 'button', id: 'reload', text: '\u21bb Refresh', 'aria-label': 'Refresh the page', onclick: refreshPage }),
-        h('button', { class: 'btn secondary', type: 'button', id: 'logout', text: 'Sign out', onclick: function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } })),
+        acctMenu(u)),
       limited() ? ivNav() : h('nav', { class: 'tabs', role: 'tablist' }, (function () {
         var staff = u.role === 'facilitator' || u.role === 'approver'; var byId = {}; tabs.forEach(function (t) { byId[t[0]] = t; });
         var used = {}; var out = [];
