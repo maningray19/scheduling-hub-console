@@ -110,7 +110,7 @@
   }
   var typedSso = ''; var freshCode = null;   // the code just used to sign in, kept for a few seconds so it need not be typed again to add Face ID
   function offerPasskey(typed) {
-    typedSso = ''; if (!canPasskey || !state.user || ['approver', 'interviewer'].indexOf(state.user.role) < 0) return; freshCode = typed ? { code: typed, at: Date.now() } : null;
+    typedSso = ''; if (!canPasskey || !state.user || ['approver', 'interviewer', 'facilitator'].indexOf(state.user.role) < 0) return; freshCode = typed ? { code: typed, at: Date.now() } : null;
     api('GET', '/ui/api/passkeys').then(function (x) { if (!x || !x.items) return; var here = false, snoozed = false; try { here = localStorage.getItem('pic_pk_here') === '1'; snoozed = Number(localStorage.getItem('pic_pk_snooze') || 0) > Date.now(); } catch (e) { /* private window */ } if (!x.items.length || (!here && !snoozed)) { try { localStorage.setItem('pic_pk_snooze', String(Date.now() + 3 * 86400000)); } catch (e) { /* ignore */ } passkeyDialog(); } }).catch(function () {});   // D-79: a passkey belongs to one device; ask again on each new device (every 3 days until added)
   }
   // every text box grows to show all of its text, so nothing has to be scrolled inside a small box
@@ -3476,7 +3476,7 @@
     var items = [];
     if (limited()) items.push(item('pw-open', 'Change password', function () { state.changingPassword = true; render(); }));
     else items.push(item('tour-btn', 'Tour (two-minute guide)', function () { if (window.PICTour) window.PICTour.start(); }, tourSeen() ? '' : ' hint'));
-    if (u.role === 'approver' || u.role === 'interviewer') items.push(item('passkey-btn', limited() ? 'Fingerprint / Face ID' : 'Passkey (fingerprint, Face ID, Windows Hello)', passkeyDialog));
+    if (u.role === 'approver' || u.role === 'interviewer' || u.role === 'facilitator') items.push(item('passkey-btn', limited() ? 'Fingerprint / Face ID' : 'Passkey (fingerprint, Face ID, Windows Hello)', passkeyDialog));
     if (u.role === 'approver') items.push(item('reset-btn', 'Reset interviewer', resetInterviewerDialog));
     items.push(item('reload', '\u21bb Refresh the page', refreshPage));
     items.push(item('logout', 'Sign out', function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); }, ' acct-out'));
