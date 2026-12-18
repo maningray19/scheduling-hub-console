@@ -31,7 +31,7 @@
   }
   function toastFor(method, path) {
     if (method === 'GET' || /\/ui\/api\/(login|logout)$/.test(path) || /\/notifications\/[0-9]+\/read$/.test(path) || /\/operational-issues\/[a-f0-9-]{36}\/read$/.test(path)) return null;
-    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/(score|draft)$/.test(path) || /\/interviewer-score\/edit$/.test(path) || /\/ui\/api\/(company\/work|attendance|presence-conflicts\/seen)$/.test(path)) return null;   // these show their own message
+    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/(score|draft)$/.test(path) || /\/interviewer-score\/edit$/.test(path) || /\/ui\/api\/(company\/work|attendance|presence-conflicts\/seen)$/.test(path) || /\/booking\/[^/]+\/viewing$/.test(path)) return null;   // these show their own message
     if (/\/release/.test(path)) return 'Result released';
     if (/\/action$/.test(path)) return 'Interview updated';
     if (/controls\/freeze/.test(path)) return 'Emergency freeze is ON';
@@ -180,7 +180,7 @@
     if (externalSignal) { if (externalSignal.aborted) cancelRequest(); else externalSignal.addEventListener('abort', cancelRequest, { once: true }); }
     opts.signal = controller.signal;
     var timer = setTimeout(function () { expired = true; controller.abort(); }, method === 'GET' ? (/\/live-updates/.test(path) ? 35000 : /\/preview/.test(path) ? 60000 : 25000) : 45000);
-    var tracked = (method !== 'GET' && !/\/(draft|presence|logout|heartbeat|live-updates)/.test(path)) || /\/booking\/[^/]+\/preview/.test(path);
+    var tracked = (method !== 'GET' && !/\/(draft|presence|logout|heartbeat|live-updates|viewing)/.test(path)) || /\/booking\/[^/]+\/preview/.test(path);
     if (tracked) busyOn(busyText(method, path));
     return fetch(regional(base, path), opts).then(function (r) {
       return r.json().catch(function (e) { if (expired) throw e; return null; }).then(function (j) {
@@ -533,7 +533,9 @@
     if (plan.act === 'submit' || plan.act === 'advisor' || plan.act === 'release') btn = h('button', { class: 'btn bigbtn', type: 'button', text: plan.btn, onclick: function () { runSend(i, plan, btn, msg); } });
     var pips = h('ol', { class: 'pips', 'aria-label': 'Progress' }, SEND_STEPS.map(function (t, k) { return h('li', { class: k < plan.done ? 'pdone' : k === plan.done ? 'pnow' : '', text: t }); }));
     var opn = h('button', { class: 'btn secondary', type: 'button', text: plan.act === 'open' ? plan.btn : 'Open details', onclick: function () { state.tab = 'calendar'; openDrawer(i.id); } });
+    var vw = (state.tabData.viewing || []).filter(function (x) { return x.booking_id === i.id; });
     return h('div', { class: 'sendrow ' + plan.group },
+      vw.length ? h('p', { class: 'viewchip' }, vw.map(function (x) { return x.name; }).join(' and ') + ' has this open now') : null,
       h('div', { class: 'sendtop' }, companyBadge(i.company), h('strong', { text: ' ' + (i.client_name || (i.details && i.details.client_name) || 'Client') }), h('span', { class: 'note', text: ' - ' + who + ': ' + (i.advisor_name || (i.details && i.details.advisor_name) || 'not known yet') + ' - interview ' + scDay(i.start) })),
       pips, h('p', { class: 'sendtext', text: plan.text }), h('div', { class: 'actions' }, btn, plan.act === 'open' && plan.group === 'now' ? null : null, btn ? opn : opn), msg);
   }
@@ -1766,9 +1768,22 @@
     }).catch(function () {});
   }
   var gradeMemo = Object.create(null);   // grades and note typed for an interview stay while the card is closed and opened again, until the assessment is submitted
+  // owner, 19 Dec: tell the other staff member (Aira <-> Super Admin) that this interview is open here now
+  var viewTimer = null;
+  function viewPing() {
+    var dr = state.drawer; if (!dr || limited() || !state.user || (state.user.role !== 'facilitator' && state.user.role !== 'approver')) { clearInterval(viewTimer); viewTimer = null; return; }
+    var id = dr.id; api('POST', '/ui/api/booking/' + id + '/viewing', {}).then(function (x) {
+      if (state.drawer !== dr) return; var items = (x && x.items) || []; if (JSON.stringify(items) !== JSON.stringify(dr.viewers || [])) { dr.viewers = items; if (!document.querySelector('dialog[open]')) softRender(); }
+    }).catch(function () { /* a missed ping only hides the notice for a moment */ });
+  }
+  function startViewPing() { clearInterval(viewTimer); viewTimer = setInterval(viewPing, 20000); viewPing(); }
+  function viewBanner(dr) {
+    var v = dr.viewers; if (!v || !v.length) return null;
+    return h('div', { class: 'banner viewbanner', role: 'status' }, h('strong', { text: v.map(function (x) { return x.name; }).join(' and ') + (v.length > 1 ? ' have' : ' has') + ' this interview open right now' }), h('span', { text: ' (since ' + fmt12(v[0].since) + '). Check with them before you send or change anything, so it is not done twice.' }));
+  }
   function openDrawer(id) {
     var seed = limited() ? null : (state.items || []).concat(state.wide || []).filter(function (i) { return i.id === id; })[0];   // the calendar already knows the core's facts: show them at once
-    var dr = { id: id, loading: !seed }; if (seed) { dr.b = Object.assign({}, seed, { events: seed.events || [] }); dr.seeded = true; } state.drawer = dr; renderMain();
+    var dr = { id: id, loading: !seed }; if (seed) { dr.b = Object.assign({}, seed, { events: seed.events || [] }); dr.seeded = true; } state.drawer = dr; renderMain(); if (!limited()) startViewPing();
     if (seed) { loadDrawerExtras(id, dr.b); loadDupes(id, dr.b); }
     return api('GET', limited() ? '/ui/api/interviewer/interview/' + id : '/ui/api/booking/' + id).then(function (b) {
       if (state.drawer !== dr) return;
@@ -1858,6 +1873,7 @@
     }
     var pendingCard = pendingActionCard(b); if (pendingCard) box.appendChild(pendingCard);
     var lb = lockBanner(dr); if (lb) box.appendChild(lb);
+    var vb = viewBanner(dr); if (vb) box.appendChild(vb);
     var where = whereCard(b); if (where) box.appendChild(where);
     var steps = stepsCard(b, dr); if (steps) box.appendChild(steps);
     var ivCard = ivAiraCard(dr); if (ivCard) box.appendChild(ivCard);
@@ -3516,7 +3532,7 @@
     var rng = encodeURIComponent(isoStart(addDays(todayDubai(), -30))) + '&to=' + encodeURIComponent(isoStart(addDays(todayDubai(), 62)));
     if (t === 'calendar') { jobs.push(loadCalendar(!!quiet)); if (!limited()) jobs.push(api('GET', '/ui/api/availability?from=' + rng).then(function (a) { state.tabData.avail = a; }).catch(function () {})); }
     if (t === 'queues') jobs.push(loadWide());
-    if (t === 'send') { jobs.push(loadWide()); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; }).catch(function () { /* the list still works without the staged scores */ })); }
+    if (t === 'send') { jobs.push(api('GET', '/ui/api/viewing-now').then(function (x) { state.tabData.viewing = x.items || []; }).catch(function () { /* optional */ })); jobs.push(loadWide()); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; }).catch(function () { /* the list still works without the staged scores */ })); }
     if (t === 'work') jobs.push(workLoad());
     if (t === 'confirmations' || t === 'offers') jobs.push(api('GET', '/ui/api/lists/' + t + (state.company ? '?company=' + state.company : '')).then(function (x) { state.tabData['list_' + t] = x; }).catch(function (e) { if (state.tab === t && generation === refreshGeneration) state.error = e.message; }));
     if (t === 'results') { var rr = resRange(); var rq = '/ui/api/results?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : ''); jobs.push(api('GET', '/ui/api/result-items?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : '')).then(function (x) { state.tabData.resItems = x; state.resItemsAt = Date.now(); }).catch(function () {}));
@@ -3609,4 +3625,8 @@
       if ((limited() || live.unsupported) && ['calendar', 'queues', 'results', 'management'].indexOf(state.tab) >= 0) return refreshTab(true);
     }).catch(function () {}).finally(function () { backgroundBusy = false; });
   }, 15000);
+  setInterval(function () {
+    if (!state.user || state.tab !== 'send' || state.drawer || document.visibilityState !== 'visible' || (state.user.role !== 'facilitator' && state.user.role !== 'approver')) return;
+    api('GET', '/ui/api/viewing-now').then(function (x) { var n = (x && x.items) || []; if (JSON.stringify(n) !== JSON.stringify(state.tabData.viewing || [])) { state.tabData.viewing = n; if (state.tab === 'send' && !state.drawer && !document.querySelector('dialog[open]') && !busyN) renderMain(); } }).catch(function () {});
+  }, 20000);
 })();
