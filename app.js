@@ -1529,6 +1529,7 @@
   // D-61: the standing warning for Aira and the Super Admin: duplicate people that still need a decision, and results the client has not accepted
   function loadWarnings() { return api('GET', '/ui/api/warnings').then(function (x) { state.warnDup = x && Number.isInteger(x.duplicates) ? x.duplicates : 0; state.warnAcc = x && Number.isInteger(x.not_accepted) ? x.not_accepted : 0; }).catch(function () {}); }
   function warnBar() {
+    return null;   // owner, 19 Dec: no red banner at the top. The numbers live on the menu (After sending, Problems to check) and on their own pages
     var u = state.user; if (!u || !(u.role === 'facilitator' || u.role === 'approver') || limited()) return null;
     var d = state.warnDup || 0; var a = state.warnAcc || 0; if (!d && !a) return null;
     var sig = todayDubai() + ':' + d + ':' + a; var hidden = state.warnHidden; try { hidden = hidden || localStorage.getItem('pic-warn-hidden'); } catch (e) { /* private window */ }
