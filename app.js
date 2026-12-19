@@ -291,7 +291,7 @@
   function loadWide() {
     var from = addDays(todayDubai(), -30), to = addDays(todayDubai(), 62);
     return api('GET', '/ui/api/calendar?from=' + encodeURIComponent(isoStart(from)) + '&to=' + encodeURIComponent(isoStart(to)))
-      .then(function (j) { state.wide = uniqueBookings(j.items); if (state.tab === 'queues' || state.tab === 'send') state.error = null; if (typeof updateTopClocks === 'function') updateTopClocks(); }).catch(function (e) { if (state.tab === 'queues' || state.tab === 'send') state.error = e.message; });
+      .then(function (j) { state.wide = uniqueBookings(j.items); if (state.tab === 'queues' || state.tab === 'send' || state.tab === 'today') state.error = null; if (typeof updateTopClocks === 'function') updateTopClocks(); }).catch(function (e) { if (state.tab === 'queues' || state.tab === 'send') state.error = e.message; });
   }
   function resKey() { var rr = resRange(); return '/ui/api/results?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : ''); }
   // what can be shown immediately for the current tab (called right after a click, before any network)
@@ -528,7 +528,7 @@
       var st = steps[k]; msg.textContent = 'Step ' + (k + 1) + ' of ' + steps.length + ': ' + st[1] + '. Please wait, this can take up to 30 seconds.'; btn.textContent = st[1] + '...';
       api('POST', '/ui/api/booking/' + i.id + '/action', { action: st[0] }).then(function () {
         k++; tries = 0; if (k < steps.length) return next();
-        msg.className = 'sendmsg ok'; msg.textContent = 'Done at ' + localTime(new Date().toISOString()) + ' (Dubai). Updating the list...'; btn.textContent = 'Done'; if (!plan.bulk) setTimeout(function () { refreshTab(true); }, 1500); resolve(true);
+        msg.className = 'sendmsg ok'; msg.textContent = 'Done at ' + localTime(new Date().toISOString()) + ' (Dubai). Updating the list...'; btn.textContent = 'Done'; try { var rw = btn.closest('.sendrow'); if (rw) rw.classList.add('sentdone'); } catch (x) { /* row gone */ } if (!plan.bulk) setTimeout(function () { refreshTab(true); }, 1500); resolve(true);
       }).catch(function (e) {
         if (k > 0 && tries < 4 && e && (e.code === 'invalid_transition' || e.status === 409)) { tries++; msg.textContent = 'The company is still saving the first step. Trying again (' + tries + ' of 4)...'; setTimeout(next, 4000); return; }
         lock(false, plan.btn); sendHelp(msg, i, e, b, k, function () { runSend(i, plan, btn, msg); }); resolve(false);
@@ -563,7 +563,7 @@
     var pips = h('ol', { class: 'pips', 'aria-label': 'Progress' }, SEND_STEPS.map(function (t, k) { return h('li', { class: k < plan.done ? 'pdone' : k === plan.done ? 'pnow' : '', text: t }); }));
     var opn = h('button', { class: 'btn secondary', type: 'button', text: plan.act === 'open' ? plan.btn : 'Open details', onclick: function () { openDrawer(i.id); } });   // owner, 19 Dec: opens beside the list, no page change
     var vw = (state.tabData.viewing || []).filter(function (x) { return x.booking_id === i.id; });
-    return h('div', { class: 'sendrow ' + plan.group },
+    return h('div', { class: 'sendrow ' + plan.group, 'data-id': i.id, tabindex: '0' },
       vw.length ? h('p', { class: 'viewchip' }, vw.map(function (x) { return x.name; }).join(' and ') + ' has this open now') : null,
       h('div', { class: 'sendtop' }, companyBadge(i.company), h('strong', { text: ' ' + (i.client_name || (i.details && i.details.client_name) || 'Client') }), h('span', { class: 'note', text: ' - ' + who + ': ' + (i.advisor_name || (i.details && i.details.advisor_name) || 'not known yet') + ' - interview ' + scDay(i.start) })),
       h('p', { class: 'stepno ' + plan.group, text: stepNo }), pips, h('p', { class: 'sendtext', text: plan.text }), h('div', { class: 'actions' }, btn, plan.act === 'open' && plan.group === 'now' ? null : null, btn ? opn : opn), msg);
@@ -604,6 +604,54 @@
     return h('div', null, how, tiles, h('div', { class: 'toolbar' }, companyFilter(), searchBox(), bulkBtn), bulkMsg, state.error ? h('p', { class: 'err', text: state.error }) : null,
       h('div', { class: 'card' }, h('h2', { text: 'Do these now (' + nowRows.length + ')' }), list(nowRows, 'Nothing to press right now. Everything is sent or waiting for someone else.')),
       h('div', { class: 'card' }, h('h2', { text: 'Waiting for someone else (' + waitRows.length + ')' }), h('p', { class: 'note', text: 'Nothing to press here. If an interviewer cannot score, open the row and take over the score.' }), list(waitRows, 'Nobody is waiting.')));
+  }
+
+  // ---- Today: the real command-center home (owner, 19 Dec). Big numbers, one tap to the right list, what to press next.
+  function sendCompute() {
+    var now = Date.now(); var scores = {}; (state.tabData.scores || []).forEach(function (x) { scores[x.booking_id] = x; }); var holds = {}; (state.tabData.holds || []).forEach(function (x) { holds[x.booking_id] = x; });
+    var relDone = function (i) { var d = i.details || {}; return i.assessment_status === 'released' || d.result_release === 'released'; };
+    var rows = (state.wide || []).filter(function (i) { return !isHistory(i); }).filter(function (i) {
+      var end = Date.parse(i.end); if (i.status === 'completed') return !relDone(i) && now - Date.parse(i.start) < 21 * 86400000;
+      return i.status === 'confirmed' && end < now && now - end < 3 * 86400000;
+    }).map(function (i) { return { i: i, plan: sendPlan(i, scores[i.id], holds[i.id]) }; });
+    rows.sort(function (a, b) { return Date.parse(a.i.start) - Date.parse(b.i.start); });
+    var nowRows = rows.filter(function (r) { return r.plan.group === 'now'; }); var waitRows = rows.filter(function (r) { return r.plan.group === 'wait'; });
+    var cnt = function (a) { return nowRows.filter(function (r) { return r.plan.act === a; }).length; };
+    return { nowRows: nowRows, waitRows: waitRows, cnt: cnt };
+  }
+  function goTab(t) { state.tab = t; state.tabPicked = true; state.fx = true; refresh(); }
+  function todayTab() {
+    var sc = sendCompute(); var nowRows = sc.nowRows; state.sendNow = nowRows.length; setTimeout(function () { showPending(state.sendNow); }, 0);
+    var hr = 12; try { hr = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Dubai' }).format(new Date())); } catch (e) { /* default */ }
+    var greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    var todayStr = localDate(new Date().toISOString());
+    var todays = (state.wide || []).filter(function (i) { return !isHistory(i) && i.status !== 'cancelled' && localDate(i.start) === todayStr; }).length;
+    var problems = (state.conflictsUnread || 0) + (state.exceptionsPending || 0) + (state.warnDup || 0);
+    function tile(num, label, cls, tab) { return h('button', { type: 'button', class: 'hometile ' + cls, onclick: function () { goTab(tab); } }, h('span', { class: 'num', 'data-to': String(num), text: String(num) }), h('span', { class: 'lbl', text: label }), h('span', { class: 'go', text: 'Open \u203a' })); }
+    var toSend = sc.cnt('submit') + sc.cnt('advisor');
+    var grid = h('div', { class: 'homegrid' },
+      tile(toSend, 'results to send now (step 1 or 2)', toSend ? 'warn' : 'ok', 'send'),
+      tile(sc.cnt('release'), 'ready to release (step 3)', sc.cnt('release') ? 'warn' : 'ok', 'send'),
+      tile(sc.waitRows.length, 'waiting for someone else', 'plain', 'send'),
+      tile(todays, 'interviews today', 'plain', 'calendar'),
+      tile(problems, 'problems to check', problems ? 'bad' : 'ok', 'conflicts'),
+      tile(state.warnAcc || 0, 'not accepted by the client', (state.warnAcc || 0) ? 'bad' : 'ok', 'acceptance'));
+    var next = nowRows.slice(0, 6);
+    var nextCard = next.length ? h('div', { class: 'card homenext' }, h('h2', { text: 'Do these next (' + nowRows.length + ')' }),
+      h('ul', { class: 'nextlist' }, next.map(function (r) {
+        var nm = r.i.client_name || (r.i.details && r.i.details.client_name) || 'Client';
+        return h('li', null, companyBadge(r.i.company), h('strong', { text: ' ' + nm }), h('span', { class: 'note', text: ' - ' + r.plan.btn }), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { openDrawer(r.i.id); } }));
+      })),
+      h('div', { class: 'actions' }, h('button', { class: 'btn bigbtn', type: 'button', text: 'Go to Send results', onclick: function () { goTab('send'); } })))
+      : h('div', { class: 'card allclear' }, h('span', { class: 'tick', 'aria-hidden': 'true', text: '\u2713' }), h('h2', { text: 'All clear' }), h('p', { class: 'note', text: 'Nothing is waiting for you to press. New results show here by themselves.' }));
+    var vw = state.tabData.viewing || []; var seen = {}; var names = []; vw.forEach(function (x) { if (!seen[x.name]) { seen[x.name] = 1; names.push(x.name); } });
+    var live = h('p', { class: 'note homelive', role: 'status', text: names.length ? names.join(' and ') + ' ' + (names.length > 1 ? 'have' : 'has') + ' an interview open right now.' : 'Nobody else has an interview open right now.' });
+    setTimeout(function () {   // numbers count up once; none of this runs for people who asked for less motion
+      try { if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) { /* ignore */ }
+      Array.prototype.forEach.call(document.querySelectorAll('.hometile .num'), function (el) { var to = Number(el.getAttribute('data-to')) || 0; if (to < 2) return; var t0 = performance.now(); (function step(t) { var k = Math.min(1, (t - t0) / 500); el.textContent = String(Math.round(to * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); })(t0); });
+    }, 0);
+    return h('div', { class: 'homewrap' }, h('h2', { class: 'homegreet', text: greet + (state.user && state.user.display_name ? ', ' + state.user.display_name.split(' ')[0] : '') }),
+      h('p', { class: 'note', text: 'Tap a number to open that list. Release to a client is always done by you, one result at a time.' }), grid, nextCard, live);
   }
 
   function queuesTab() {
@@ -1916,7 +1964,7 @@
   }
   function drawerEl() {
     var dr = state.drawer; if (!dr) return null;
-    var close = h('button', { class: 'btn secondary', type: 'button', text: 'Close', id: 'drawer-close', onclick: function () { state.drawer = null; renderMain(); if (state.tab === 'send') refreshTab(true); } });
+    var close = h('button', { class: 'btn secondary', type: 'button', text: 'Close', id: 'drawer-close', onclick: function () { state.drawer = null; renderMain(); if (state.tab === 'send' || state.tab === 'today') refreshTab(true); } });
     var box = h('aside', { class: 'drawer' + (dr.shown ? ' still' : ''), role: 'dialog', 'aria-label': 'Interview details' }, close); dr.shown = true;
     if (dr.loading) { box.appendChild(h('p', { text: 'Loading...' })); return box; }
     if (dr.error) { box.appendChild(h('p', { class: 'err', role: 'alert', text: dr.error })); box.appendChild(h('button', { class: 'btn secondary', type: 'button', text: 'Retry interview details', onclick: function () { openDrawer(dr.id); } })); return box; }
@@ -2466,13 +2514,13 @@
     if (window.PIC_ENV !== 'live') fetch((window.PIC_API_BASE || '') + '/ui/api/login-mode', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && m.demo === true && method === 'local') { totp.required = false; totp.parentNode.hidden = true; totp.parentNode.style.display = 'none'; form.insertBefore(h('p', { class: 'note', id: 'demo-note', text: 'DEMO environment: sign in with the demo login name and password only. No code is asked for here.' }), form.querySelector('.field')); } }).catch(function () {});   // the real service never says demo
     return form;
   }
-  var TABS = [['send', 'Send results'], ['calendar', 'Calendar'], ['queues', 'Queues'], ['work', 'RGOS work'], ['confirmations', 'Confirmations'], ['scores', 'Interviewer scores'], ['results', 'Results sent'], ['followups', 'Follow-up clients'], ['offers', 'Offers'], ['acceptance', 'Not accepted'], ['interviews', 'Interview report'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
+  var TABS = [['today', 'Today'], ['send', 'Send results'], ['calendar', 'Calendar'], ['queues', 'Queues'], ['work', 'RGOS work'], ['confirmations', 'Confirmations'], ['scores', 'Interviewer scores'], ['results', 'Results sent'], ['followups', 'Follow-up clients'], ['offers', 'Offers'], ['acceptance', 'Not accepted'], ['interviews', 'Interview report'], ['conflicts', 'Client conflicts'], ['exceptions', 'Client exceptions'], ['duplicates', 'Duplicate people'], ['availability', 'Leave and availability'], ['notices', 'Notices'], ['worldclock', 'World clock'], ['links', 'Linked identities'], ['management', 'Management'], ['tutorials', 'Tutorials']];
   var TAB_GROUPS = {};
   // owner, 19 Dec: five clear menus. A group is one menu with a small strip of pages inside it; nothing was deleted.
   var MENU_GROUPS = { sendg: ['Send results', ['send', 'scores']], after: ['After sending', ['results', 'followups', 'acceptance']], problems: ['Problems to check', ['conflicts', 'exceptions', 'duplicates']], admin: ['Admin', ['management', 'interviews', 'offers', 'availability', 'links']], help: ['Clock and help', ['worldclock', 'tutorials']] };
-  var MENU_ORDER = ['sendg', 'calendar', 'after', 'problems', 'notices', 'admin', 'help'];
+  var MENU_ORDER = ['today', 'sendg', 'calendar', 'after', 'problems', 'notices', 'admin', 'help'];
   var HIDE_FOR_STAFF = ['queues', 'work', 'confirmations'];   // owner, 19 Dec: covered by Send results and Calendar; one menu for both companies   // the world clock is already at the top and the tour is a button
-  function visibleTabIds() { var u = state.user; if (!u) return []; return TABS.filter(function (t) { if (t[0] === 'send') return u.role === 'facilitator' || u.role === 'approver'; if (t[0] === 'work') return false; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores', 'followups'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; }).map(function (t) { return t[0]; }); }
+  function visibleTabIds() { var u = state.user; if (!u) return []; return TABS.filter(function (t) { if (t[0] === 'send' || t[0] === 'today') return u.role === 'facilitator' || u.role === 'approver'; if (t[0] === 'work') return false; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores', 'followups'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; }).map(function (t) { return t[0]; }); }
   function groupOf(tab) { var g = null; Object.keys(MENU_GROUPS).forEach(function (k) { if (MENU_GROUPS[k][1].indexOf(tab) >= 0) g = k; }); return g; }
   function tourSeen() { try { return window.localStorage.getItem('pic_tour_done') === '1'; } catch (e) { return true; } }
   // One visible-tab long poll. A revision invalidates data, but never replaces an open form or card.
@@ -3486,7 +3534,7 @@
   }
   function mainShell() {
     var u = state.user; var frozen = state.controls && (state.controls.bookings_enabled === false || state.controls.releases_enabled === false);
-    var tabs = limited() ? [] : TABS.filter(function (t) { if (t[0] === 'send') return u.role === 'facilitator' || u.role === 'approver'; if (t[0] === 'work') return u.role === 'facilitator'; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores', 'followups'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
+    var tabs = limited() ? [] : TABS.filter(function (t) { if (t[0] === 'send' || t[0] === 'today') return u.role === 'facilitator' || u.role === 'approver'; if (t[0] === 'work') return u.role === 'facilitator'; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores', 'followups'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
     function mkTab(t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.tabPicked = true; state.fx = true; refresh(); } }); }
     return h('div', null,
       frozen ? h('div', { class: 'banner', role: 'alert', text: 'EMERGENCY FREEZE ACTIVE: new bookings' + (state.controls.releases_enabled === false ? ' and result releases are' : ' are') + ' disabled. Existing appointments are unaffected.' }) : null,
@@ -3656,7 +3704,7 @@
     if (limited()) { if (iv.items === null) { if (!ivGuideSeen() && !iv.guideShown) { iv.page = 'guide'; iv.guideShown = true; } ivLoad(); } if (!(iv.id && document.getElementById('ivw'))) ivRender(); updateNoticesUi(); return; }   // D-68: the interviewer has his own screens; a background refresh never rebuilds the workspace he is typing in
     if (state.tab === 'tutorials' && !state.forceRender) { var pv = m.querySelector('video'); if (pv && !pv.paused && !pv.ended) { updateNoticesUi(); return; } }
     m.textContent = '';
-    var body = state.tab === 'send' ? sendTab() : state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : state.tab === 'work' ? workTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'followups' ? followupsTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
+    var body = state.tab === 'today' ? todayTab() : state.tab === 'send' ? sendTab() : state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : state.tab === 'work' ? workTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'followups' ? followupsTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
     if (PAGE_HELP[state.tab]) body = h('div', null, pageHelp(state.tab), body);
     var gk = state.user && !limited() ? groupOf(state.tab) : null;
     if (gk) {
@@ -3689,7 +3737,7 @@
     var rng = encodeURIComponent(isoStart(addDays(todayDubai(), -30))) + '&to=' + encodeURIComponent(isoStart(addDays(todayDubai(), 62)));
     if (t === 'calendar') { jobs.push(loadCalendar(!!quiet)); if (!limited()) jobs.push(api('GET', '/ui/api/availability?from=' + rng).then(function (a) { state.tabData.avail = a; }).catch(function () {})); }
     if (t === 'queues') jobs.push(loadWide());
-    if (t === 'send') { jobs.push(api('GET', '/ui/api/viewing-now').then(function (x) { state.tabData.viewing = x.items || []; }).catch(function () { /* optional */ })); jobs.push(loadWide()); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; }).catch(function () { /* the list still works without the staged scores */ })); }
+    if (t === 'send' || t === 'today') { jobs.push(api('GET', '/ui/api/viewing-now').then(function (x) { state.tabData.viewing = x.items || []; }).catch(function () { /* optional */ })); jobs.push(loadWide()); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; }).catch(function () { /* the list still works without the staged scores */ })); }
     if (t === 'work') jobs.push(workLoad());
     if (t === 'confirmations' || t === 'offers') jobs.push(api('GET', '/ui/api/lists/' + t + (state.company ? '?company=' + state.company : '')).then(function (x) { state.tabData['list_' + t] = x; }).catch(function (e) { if (state.tab === t && generation === refreshGeneration) state.error = e.message; }));
     if (t === 'results') { var rr = resRange(); var rq = '/ui/api/results?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : ''); jobs.push(api('GET', '/ui/api/result-items?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : '')).then(function (x) { state.tabData.resItems = x; state.resItemsAt = Date.now(); }).catch(function () {}));
@@ -3727,7 +3775,7 @@
   }
   function init() {
     stopLive(); var session = ++liveSession;
-    return takeLaunch().then(function () { return api('GET', '/ui/api/me'); }).then(function (m) { if (session !== liveSession) return; state.user = m.user; if (state.tab === 'calendar' && !state.tabPicked && (m.user.role === 'facilitator' || m.user.role === 'approver')) state.tab = 'send'; return loadControls(); }).then(function () { if (session !== liveSession || !state.user) return; render(); startLive(true); startConflictsPoll(); return refreshTab(); }).catch(function (e) { if (session !== liveSession) return; if (e && e.status !== 401) console.error('init failed', e && e.stack || e); endSession(); render(); });
+    return takeLaunch().then(function () { return api('GET', '/ui/api/me'); }).then(function (m) { if (session !== liveSession) return; state.user = m.user; if (state.tab === 'calendar' && !state.tabPicked && (m.user.role === 'facilitator' || m.user.role === 'approver')) state.tab = 'today'; return loadControls(); }).then(function () { if (session !== liveSession || !state.user) return; render(); startLive(true); startConflictsPoll(); return refreshTab(); }).catch(function (e) { if (session !== liveSession) return; if (e && e.status !== 401) console.error('init failed', e && e.stack || e); endSession(); render(); });
   }
   document.addEventListener('keydown', function (e) {
     if (!state.user || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains('touring') || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '') || document.querySelector('dialog[open]')) return;
@@ -3786,4 +3834,26 @@
     if (!state.user || state.tab !== 'send' || state.drawer || document.visibilityState !== 'visible' || (state.user.role !== 'facilitator' && state.user.role !== 'approver')) return;
     api('GET', '/ui/api/viewing-now').then(function (x) { var n = (x && x.items) || []; if (JSON.stringify(n) !== JSON.stringify(state.tabData.viewing || [])) { state.tabData.viewing = n; if (state.tab === 'send' && !state.drawer && !document.querySelector('dialog[open]') && !busyN) renderMain(); } }).catch(function () {});
   }, 20000);
+  // ---- keyboard and swipe on Send results, and a calm background refresh (owner, 19 Dec)
+  document.addEventListener('keydown', function (e) {
+    if (!state.user || limited() || state.tab !== 'send' || document.querySelector('dialog[open]')) return;
+    var t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    if (e.key === 'Escape' && state.drawer) { var c = document.getElementById('drawer-close'); if (c) c.click(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return;
+    var rows = Array.prototype.slice.call(document.querySelectorAll('.sendrow[data-id]')); if (!rows.length) return;
+    var cur = t && t.closest ? t.closest('.sendrow') : null; var at = cur ? rows.indexOf(cur) : (state.drawer ? rows.map(function (r) { return r.getAttribute('data-id'); }).indexOf(state.drawer.id) : -1);
+    if (e.key === 'Enter') { if (t === cur && cur) { e.preventDefault(); openDrawer(cur.getAttribute('data-id')); } return; }
+    e.preventDefault(); var to = rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]; if (!to) return;
+    var id = to.getAttribute('data-id'); if (state.drawer) { openDrawer(id); setTimeout(function () { var r = document.querySelector('.sendrow[data-id="' + id + '"]'); if (r) r.focus({ preventScroll: true }); }, 150); } else { to.focus(); }
+  });
+  (function () { var x0 = 0, y0 = 0, row = null;
+    document.addEventListener('touchstart', function (e) { var t = e.touches && e.touches[0]; row = t && e.target.closest ? e.target.closest('.sendrow[data-id]') : null; if (t) { x0 = t.clientX; y0 = t.clientY; } }, { passive: true });
+    document.addEventListener('touchend', function (e) { var t = e.changedTouches && e.changedTouches[0]; if (!row || !t || !state.user || limited()) { row = null; return; } var dx = t.clientX - x0, dy = t.clientY - y0; var r = row; row = null; if (dx < -90 && Math.abs(dy) < 40) openDrawer(r.getAttribute('data-id')); }, { passive: true });
+  })();
+  setInterval(function () {   // Today and Send results follow the live data by themselves
+    if (!state.user || limited() || (state.tab !== 'today' && state.tab !== 'send') || state.drawer || document.visibilityState !== 'visible' || document.querySelector('dialog[open]') || busyN) return;
+    if (document.querySelector('.sendmsg.err, .sendrow .loading')) return;
+    refreshTab(true);
+  }, 30000);
+
 })();
