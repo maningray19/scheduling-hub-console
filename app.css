@@ -996,3 +996,9 @@ details.acct > summary::-webkit-details-marker { display: none; }
 .sendrow .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .sendrow p { margin: 4px 0; text-align: left; }
 .sctile .num, .sctile .lbl { text-align: left; }
 .howto ol { padding-left: 18px; margin-left: 0; }
+
+/* D-86 automations */
+.autonote{margin:6px 0;padding:8px 10px;border-radius:8px;font-size:.92rem;background:#e8f1ff;border:1px solid #b9d3ff}
+.autonote.done{background:#e6f6ec;border-color:#a9dcba}.autonote.hold{background:#fff4dc;border-color:#f0d58c}
+.autonote .btn{margin-left:8px;padding:4px 10px;min-height:0}
+.autocard summary{cursor:pointer;font-weight:700}.autosw{display:block;margin:10px 0}.autosw .note{display:block;margin-left:24px}

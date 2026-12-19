@@ -562,7 +562,7 @@
   }
   function sendRow(i, plan) {
     var who = i.company === 'RGAB' ? 'Counselor' : 'Advisor'; var msg = h('div', { class: 'sendmsg', role: 'status' }); var btn = null;
-    if (plan.act === 'submit' || plan.act === 'advisor' || plan.act === 'release') btn = h('button', { class: 'btn bigbtn', type: 'button', text: plan.btn, onclick: function () { runSend(i, plan, btn, msg); } });
+    if (plan.act === 'submit' || plan.act === 'advisor' || plan.act === 'release') btn = h('button', { class: 'btn bigbtn', type: 'button', text: plan.btn, onclick: function () { var au = autoDue(i.id); if (au && !au.held && plan.act !== 'release' && !window.confirm('The system will send this by itself at ' + localTime(au.due_at) + '. Send it now by hand instead?')) return; runSend(i, plan, btn, msg); } });
     if (btn && (plan.act === 'submit' || plan.act === 'advisor')) sendBulk.push({ i: i, plan: plan, btn: btn, msg: msg });
     var stepNo = { submit: 'Step 1 of 3: send the score', advisor: 'Step 2 of 3: ask for confirmation', release: 'Step 3 of 3: release to the client', open: plan.group === 'now' ? 'Step 0: mark what happened' : 'Waiting - nothing to press' }[plan.act];
     var pips = h('ol', { class: 'pips', 'aria-label': 'Progress' }, SEND_STEPS.map(function (t, k) { return h('li', { class: k < plan.done ? 'pdone' : k === plan.done ? 'pnow' : '', text: t }); }));
@@ -571,7 +571,51 @@
     return h('div', { class: 'sendrow ' + plan.group, 'data-id': i.id, tabindex: '0' },
       vw.length ? h('p', { class: 'viewchip' }, vw.map(function (x) { return x.name; }).join(' and ') + ' has this open now') : null,
       h('div', { class: 'sendtop' }, companyBadge(i.company), h('strong', { text: ' ' + (i.client_name || (i.details && i.details.client_name) || 'Client') }), h('span', { class: 'note', text: ' - ' + who + ': ' + (i.advisor_name || (i.details && i.details.advisor_name) || 'not known yet') + ' - interview ' + scDay(i.start) })),
-      h('p', { class: 'stepno ' + plan.group, text: stepNo }), gradeChip(i.id), pips, h('p', { class: 'sendtext', text: plan.text }), h('div', { class: 'actions' }, btn, plan.act === 'open' && plan.group === 'now' ? null : null, btn ? opn : opn), msg);
+      autoNote(i.id, who.toLowerCase()), h('p', { class: 'stepno ' + plan.group, text: stepNo }), gradeChip(i.id), pips, h('p', { class: 'sendtext', text: plan.text }), h('div', { class: 'actions' }, btn, plan.act === 'open' && plan.group === 'now' ? null : null, btn ? opn : opn), msg);
+  }
+  // ---- owner, 19 Dec (D-86): automations. A passed result (75 or more) is sent to the company AND the advisor/counselor is asked to confirm, by the system, N minutes after the interviewer submits. Hold stops it. All OFF until the Super Admin switches them on.
+  var autoTimer = null; var autoBusy = false;
+  function autoDue(id) { var d = state.auto && state.auto.due; return d ? (d.step1 || []).filter(function (x) { return x.booking_id === id; })[0] : null; }
+  function autoDone(id) { var d = state.auto && state.auto.due; return d ? (d.done || []).filter(function (x) { return x.booking_id === id; })[0] : null; }
+  function autoNote(id, who) {
+    var dn = autoDone(id); if (dn) return h('p', { class: 'autonote done', role: 'status', text: 'Sent to the ' + who + ' by the system at ' + localTime(dn.at) + ' (Dubai). Nothing to click.' });
+    var du = autoDue(id); if (!du) return null;
+    if (du.held) return h('p', { class: 'autonote hold', role: 'status' }, 'On hold: the system will NOT send this. ', h('button', { class: 'btn secondary', type: 'button', text: 'Let the system send it', onclick: function () { api('POST', '/ui/api/automation/hold', { booking_id: id, hold: false }).then(function () { return autoPoll(); }).then(function () { softRender(); }); } }));
+    var secs = Math.max(0, Math.round((Date.parse(du.due_at) - Date.now()) / 1000)); var txt = secs > 0 ? 'The system sends this to ' + who + ' by itself at ' + localTime(du.due_at) + ' (Dubai). Nothing to click.' : 'The system is sending this to the ' + who + ' now. Nothing to click.';
+    return h('p', { class: 'autonote wait', role: 'status' }, txt + ' ', h('button', { class: 'btn secondary', type: 'button', text: 'Hold', title: 'Stop the system sending this one', onclick: function () { api('POST', '/ui/api/automation/hold', { booking_id: id, hold: true }).then(function () { return autoPoll(); }).then(function () { softRender(); }); } }));
+  }
+  function autoPoll() { return api('GET', '/ui/api/automation/due').then(function (d) { state.auto = state.auto || {}; state.auto.due = d; return d; }); }
+  function autoRunOne(it) {   // the same two calls as the button, with the same retry
+    return api('POST', '/ui/api/automation/claim', { booking_id: it.booking_id }).then(function (c) {
+      if (!c || !c.claimed) return false;
+      function step(a, tries) { return api('POST', '/ui/api/booking/' + it.booking_id + '/action', { action: a }).catch(function (e) { if (tries < 4 && e && (e.code === 'invalid_transition' || e.status === 409)) return new Promise(function (ok) { setTimeout(ok, 4000); }).then(function () { return step(a, tries + 1); }); throw e; }); }
+      return step('submit', 0).then(function () { return step('request_advisor_confirmation', 1); }).then(function () { return api('POST', '/ui/api/automation/finish', { booking_id: it.booking_id, ok: true, detail: 'sent and asked for confirmation' }); }).then(function () { return true; })
+        .catch(function (e) { return api('POST', '/ui/api/automation/finish', { booking_id: it.booking_id, ok: false, detail: String((e && e.message) || e).slice(0, 200) }).catch(function () {}).then(function () { toast('The system could not send one result by itself. Open Send results and press the button.', 'err'); return false; }); });
+    });
+  }
+  function autoTick() {
+    if (autoBusy || !state.user || (state.user.role !== 'facilitator' && state.user.role !== 'approver')) return; autoBusy = true;
+    autoPoll().then(function (d) {
+      var due = (d.step1 || []).filter(function (x) { return !x.held && !x.claimed && Date.parse(x.due_at) <= Date.now(); }); var changed = false;
+      var chain = due.reduce(function (pr, it) { return pr.then(function () { return autoRunOne(it).then(function (ok) { if (ok) changed = true; }); }); }, Promise.resolve());
+      return chain.then(function () {
+        (d.late || []).forEach(function (x) { var k = 'pic_late_' + x.booking_id; var day = new Date().toISOString().slice(0, 10); try { if (window.localStorage.getItem(k) !== day) { window.localStorage.setItem(k, day); toast('A result sent to ' + x.company + ' has not been released after waiting. Open Send results.', 'err'); } } catch (e) { /* optional */ } });
+        if (d.digest_due && state.user.role === 'approver') return api('POST', '/ui/api/automation/digest', {}).then(function (r) { if (r && r.created) toast('The evening summary was posted in Notices.', 'ok'); });
+      }).then(function () { if (changed) return autoPoll().then(function () { return refreshTab(true); }); softRenderIfSend(); });
+    }).catch(function () { /* the next tick tries again */ }).then(function () { autoBusy = false; });
+  }
+  function softRenderIfSend() { if (state.tab === 'send' && typeof softRender === 'function') { try { softRender(); } catch (e) { /* ignore */ } } }
+  function startAutoTick() { if (autoTimer) clearInterval(autoTimer); autoTimer = setInterval(autoTick, 60000); setTimeout(autoTick, 3000); }
+  function autoCard() {
+    if (!state.user || state.user.role !== 'approver') return null; var s = (state.auto && state.auto.settings) || null;
+    var box = h('details', { class: 'card autocard' }, h('summary', { text: 'Automations (Super Admin)' })); if (!s) { api('GET', '/ui/api/automation/settings').then(function (x) { state.auto = state.auto || {}; state.auto.settings = x; softRenderIfSend(); }).catch(function () {}); box.appendChild(h('p', { class: 'note', text: 'Loading...' })); return box; }
+    function save(k, v) { var o = {}; o[k] = v; api('POST', '/ui/api/automation/settings', o).then(function (x) { state.auto.settings = x; toast('Saved.', 'ok'); softRenderIfSend(); }).catch(function (e) { toast(friendlyError(e, {}), 'err'); }); }
+    function sw(label, key, on, help) { return h('label', { class: 'autosw' }, h('input', { type: 'checkbox', checked: !!on, onchange: function (e) { save(key, e.target.checked ? 1 : 0); } }), ' ' + label, h('span', { class: 'note', text: ' ' + help })); }
+    box.appendChild(h('p', { class: 'note', text: 'All three start OFF. A result below 75 is never sent by the system.' }));
+    box.appendChild(sw('Send passed results to the advisor/counselor automatically', 'auto_step1_enabled', s.step1_enabled, 'Score of 75 or more: the system sends it to the company and asks for confirmation ' + s.step1_minutes + ' minutes after the interviewer submits. You can Hold any row. Releasing to the client is always done by you.'));
+    box.appendChild(sw('Alert me when a result waits too long for release', 'auto_remind_enabled', s.remind_enabled, 'After ' + s.remind_hours + ' hours. An alert to you only, no message to any company.'));
+    box.appendChild(sw('Evening summary in Notices', 'auto_digest_enabled', s.digest_enabled, 'Once a day at ' + s.digest_hour + ':00 Dubai, posted when you are signed in.'));
+    return box;
   }
   function showPending(n) {   // menu number, browser tab title and (installed app) icon badge
     try { var b = document.querySelector('nav.tabs button[data-tab="send"]'); if (b) { b.textContent = 'Send results' + (n > 0 ? ' (' + n + ')' : ''); b.classList.toggle('hasn', n > 0); } } catch (e) { /* menu not drawn */ }
@@ -609,7 +653,7 @@
     var relCard = relWait.length ? h('div', { class: 'card' }, h('h2', { text: 'Released, e-mail not sent yet (' + relWait.length + ')' }), h('p', { class: 'note', text: 'The result was released and the company has it queued. Open the details to see the exact time the client will receive it. The Super Admin can send it now from there.' }),
       relWait.map(function (i) { return h('div', { class: 'sendrow' }, h('div', { class: 'sendtop' }, h('strong', { text: (i.client_name || 'Client') + ' ' }), h('span', { class: 'note', text: '(' + (i.company || '') + ')' })), h('div', { class: 'actions' }, h('button', { class: 'btn secondary', type: 'button', text: 'Open details', onclick: function () { openDrawer(i.id); } }))); })) : null;
     var how = h('div', { class: 'card howto' }, h('h2', { text: 'How it works: 3 steps' }), h('ol', null, h('li', { text: 'Step 1: send the interviewer\'s score to the company.' }), h('li', { text: 'Step 2: ask the advisor or counselor to confirm the client details.' }), h('li', { text: 'Step 3: release the result to the client. You always do this one yourself, one result at a time.' })), h('p', { class: 'note', text: 'If a red message appears, it tells you the steps to fix it. You never need anyone else to know what to do.' }));
-    return h('div', null, how, tiles, h('div', { class: 'toolbar' }, companyFilter(), searchBox(), bulkBtn), bulkMsg, state.error ? h('p', { class: 'err', text: state.error }) : null,
+    return h('div', null, how, autoCard(), tiles, h('div', { class: 'toolbar' }, companyFilter(), searchBox(), bulkBtn), bulkMsg, state.error ? h('p', { class: 'err', text: state.error }) : null,
       h('div', { class: 'card' }, h('h2', { text: 'Do these now (' + nowRows.length + ')' }), list(nowRows, 'Nothing to press right now. Everything is sent or waiting for someone else.')),
       relCard, h('div', { class: 'card' }, h('h2', { text: 'Waiting for someone else (' + waitRows.length + ')' }), h('p', { class: 'note', text: 'Nothing to press here. If an interviewer cannot score, open the row and take over the score.' }), list(waitRows, 'Nobody is waiting.')));
   }
@@ -1261,7 +1305,7 @@
         mail.scheduled_for && !isNaN(Date.parse(mail.scheduled_for)) ? h('p', { text: 'Scheduled for ' + localDate(mail.scheduled_for) + ' at ' + localTime(mail.scheduled_for) + ' Dubai time.' }) : null,
         h('p', { class: 'note', text: 'Release hands the result to ' + b.company + '. A scheduled result has not been sent yet. Check Results sent for the company\'s sending and delivery reports.' })) : null,
       !sending.length ? h('p', { class: 'note', text: b.company + ' is not offering a change to the sending schedule for this interview and account right now.' }) : h('h4', { text: 'Sending controls' }),
-      (state.user && state.user.role === 'approver' && b.company === 'RGOS' && mail && mail.scheduled_for && Date.parse(mail.scheduled_for) > Date.now() - 600000 && !/sent|deliver|bounce/i.test(String(mail.state || ''))) ? h('div', { class: 'actions' }, h('button', { class: 'btn bigbtn', type: 'button', id: 'send-queued-now', text: 'Send the e-mail now (Super Admin)', onclick: function (ev) {
+      (typeof state !== 'undefined' && state.user && state.user.role === 'approver' && b.company === 'RGOS' && mail && mail.scheduled_for && Date.parse(mail.scheduled_for) > Date.now() - 600000 && !/sent|deliver|bounce/i.test(String(mail.state || ''))) ? h('div', { class: 'actions' }, h('button', { class: 'btn bigbtn', type: 'button', id: 'send-queued-now', text: 'Send the e-mail now (Super Admin)', onclick: function (ev) {
         if (!window.confirm('Send the result e-mail to the client now? It goes once, to the address already on file.')) return; var bt = ev.currentTarget; bt.disabled = true; msg.className = 'note'; msg.textContent = 'Sending now...';
         api('POST', '/ui/api/booking/' + b.id + '/release', { send_now: true }).then(function () { msg.className = 'ok'; msg.textContent = 'Done: the company moved the e-mail to now. It is reported as sent here when the company confirms.'; return refreshAll(); }).then(function () { openDrawer(b.id); }).catch(function (x) { bt.disabled = false; msg.className = 'err'; msg.textContent = friendlyError(x, b); });
       } })) : null,
@@ -2550,7 +2594,7 @@
   }
   function endSession() {
     if (typeof setToken === 'function' && typeof getToken === 'function' && getToken()) setToken(null);
-    stopLive(); if (conflictsTimer) { clearTimeout(conflictsTimer); conflictsTimer = null; } state.conflictsUnread = 0; state.exceptionsPending = 0; state.resume = undefined; state.resumeClosed = false; boxWait = {}; alertPrev = { conflicts: null, exceptions: null, scores: null }; state.scoresWaiting = 0; (function () { var b = document.querySelector('.aira-alerts'); if (b) b.parentNode.removeChild(b); })(); state.warnDup = 0; state.warnAcc = 0; liveSession++; setToken(null); pendingActionState = Object.create(null); pendingActionVersions = Object.create(null); state.user = null; state.drawer = null; state.items = []; state.tabData = {}; state.wide = null; state.controls = null; state.notices = null; state.loaded = null; state.error = null;
+    stopLive(); if (conflictsTimer) { clearTimeout(conflictsTimer); conflictsTimer = null; } state.conflictsUnread = 0; state.exceptionsPending = 0; state.resume = undefined; state.resumeClosed = false; boxWait = {}; alertPrev = { conflicts: null, exceptions: null, scores: null }; state.scoresWaiting = 0; (function () { var b = document.querySelector('.aira-alerts'); if (b) b.parentNode.removeChild(b); })(); state.warnDup = 0; state.warnAcc = 0; liveSession++; if (typeof autoTimer !== "undefined" && autoTimer) { clearInterval(autoTimer); autoTimer = null; } state.auto = null; setToken(null); pendingActionState = Object.create(null); pendingActionVersions = Object.create(null); state.user = null; state.drawer = null; state.items = []; state.tabData = {}; state.wide = null; state.controls = null; state.notices = null; state.loaded = null; state.error = null;
     calEpoch++; calCache = []; resCache = {}; calPending = {};
     ivCloseView(); ivKeepAlive(false); iv.items = null; iv.id = null; iv.detail = null; iv.forms = {}; iv.docs = null; iv.mode = 'today'; iv.page = ''; iv.guideShown = false;
     live.revision = ''; live.fingerprint = ''; live.items = []; live.unread = 0; live.dirty = false; live.drawerPending = false;
@@ -3186,7 +3230,7 @@
       return h('div', { class: 'card stepscard' }, h('h3', { text: 'This interview did not take place' }), h('p', { class: 'nextstep', role: 'status', text: (b.status === 'no_show' ? 'The client did not attend.' : b.status === 'not_completed' ? 'It started but was not finished.' : 'It was cancelled.') + ' No score and no result are needed. It is not counted as attended.' }), h('p', { class: 'note', text: 'If the client wants another time, the ' + who0 + ' books it in ' + b.company + '.' }));
     }
     var st = staffSteps(b, dr); if (!st) return null; var adv = b.company === 'RGAB' ? 'Counselor' : 'advisor'; var msg = h('p', { class: 'err', role: 'alert' });
-    var card = h('div', { class: 'card stepscard' }, h('h3', { text: 'What to do, step by step' }));
+    var card = h('div', { class: 'card stepscard' }, h('h3', { text: 'What to do, step by step' }), autoNote(b.id, adv.toLowerCase()));
     var rinfo = relInfo(b); var release = resultReleaseState(b, dr); var done = [st.held, st.scored, st.checked, st.rank >= 2, st.rank >= 3, st.rank >= 5 || !!(rinfo && (rinfo.pending || rinfo.done) && st.rank >= 4)]; var now = done.indexOf(false);
     var boxes = [stepBox(1, st.held ? 'The interview took place' : 'What happened in the interview?', st.held ? 'Marked completed.' : 'Press one, after the interview time.'),
       stepBox(2, 'Get the score', st.score ? 'The interviewer has sent the score.' : st.tk && st.tk.status === 'approved' ? 'You took over the scoring. Enter the grades in the grading form below.' : st.boss ? 'No score from the interviewer yet. As Super Admin you may enter the grades yourself.' : 'The interviewer gives the score. If the interviewer cannot, press "Take over scoring" and write why.'),
@@ -3814,7 +3858,7 @@
   }
   function init() {
     stopLive(); var session = ++liveSession;
-    return takeLaunch().then(function () { return api('GET', '/ui/api/me'); }).then(function (m) { if (session !== liveSession) return; state.user = m.user; if (state.tab === 'calendar' && !state.tabPicked && (m.user.role === 'facilitator' || m.user.role === 'approver')) state.tab = 'today'; return loadControls(); }).then(function () { if (session !== liveSession || !state.user) return; render(); startLive(true); startConflictsPoll(); return refreshTab(); }).catch(function (e) { if (session !== liveSession) return; if (e && e.status !== 401) console.error('init failed', e && e.stack || e); endSession(); render(); });
+    return takeLaunch().then(function () { return api('GET', '/ui/api/me'); }).then(function (m) { if (session !== liveSession) return; state.user = m.user; if (state.tab === 'calendar' && !state.tabPicked && (m.user.role === 'facilitator' || m.user.role === 'approver')) state.tab = 'today'; return loadControls(); }).then(function () { if (session !== liveSession || !state.user) return; render(); startLive(true); startConflictsPoll(); startAutoTick(); return refreshTab(); }).catch(function (e) { if (session !== liveSession) return; if (e && e.status !== 401) console.error('init failed', e && e.stack || e); endSession(); render(); });
   }
   document.addEventListener('keydown', function (e) {
     if (!state.user || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains('touring') || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '') || document.querySelector('dialog[open]')) return;
