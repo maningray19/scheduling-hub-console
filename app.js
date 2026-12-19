@@ -3492,6 +3492,7 @@
   // ---- D-69 change password: forced for a temporary password (the interview@ login), otherwise from the top bar
   function passwordView(forced) {
     var setup = !!(state.user && state.user.needs_totp_setup);
+    var ssoSetup = !!(setup && state.user && !state.user.must_change_password);   // signed in with the company login: only the authenticator is missing, no password to change
     var pin = !!(state.user && state.user.role === 'interviewer');   // D-72: the interviewer signs in with a PIN of at least 6 numbers
     var word = pin ? 'PIN' : 'password';
     var cur = h('input', { type: 'password', id: 'pw-cur', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', autocomplete: 'current-password', 'aria-label': 'Current password' });
@@ -3501,6 +3502,13 @@
     var msg = h('p', { class: 'err', role: 'alert', id: 'pw-msg' });
     var keyBox = h('code', { class: 'pwkey', id: 'pw-key', text: 'Loading your setup key...' });
     var btn = h('button', { class: 'btn', type: 'button', id: 'pw-save', text: setup ? 'Finish setup' : 'Save new ' + word, onclick: function () {
+      if (ssoSetup) {
+        if (!/^[0-9]{6}$/.test(code.value.trim())) { msg.textContent = 'Type the 6-digit code that the app shows now.'; return; }
+        btn.disabled = true; msg.textContent = '';
+        api('POST', '/ui/api/totp-confirm', { totp: code.value.trim() }).then(function () { state.user.needs_totp_setup = false; state.changingPassword = false; toast('Setup finished. From now on sign in with your company login and the code from the app.', 'ok'); render(); })
+          .catch(function (e) { btn.disabled = false; msg.textContent = e && e.code === 'invalid_credentials' ? 'That code was not accepted. Check that the key was typed exactly, that the phone clock is set to automatic, and type the newest code.' : (e && e.message) || 'This could not be saved.'; });
+        return;
+      }
       if (cur.value === '' || code.value.trim() === '') { msg.textContent = setup ? 'Enter the temporary ' + word + ' and the 6-digit code from the app.' : 'Enter your current password and the 6-digit code.'; return; }
       if (pin ? !/^[0-9]{6,12}$/.test(n1.value) : n1.value.length < 12) { msg.textContent = pin ? 'The PIN needs 6 to 12 numbers.' : 'The new password needs at least 12 characters.'; return; }
       if (n1.value !== n2.value) { msg.textContent = 'The two new ' + word + 's do not match.'; return; }
@@ -3513,10 +3521,10 @@
       h('li', null, 'Open the app, tap ', h('strong', { text: '+' }), ', then ', h('strong', { text: 'Enter a setup key' }), '. Account name: ', h('strong', { text: 'Command Center' }), '. Key: the code below. Type of key: ', h('strong', { text: 'Time based' }), '. Tap Add.'),
       h('li', null, 'The app now shows a 6-digit code that changes every 30 seconds. Type the current one in the box below.')) : null;
     var kids = [h('h1', { text: setup ? 'Set up your sign-in' : (forced ? 'Set your own password' : 'Change password') }),
-      h('p', { class: 'note', text: setup ? 'First sign-in. Two quick steps, then you can work: set up the code app, and choose your own ' + word + '.' : (forced ? 'You signed in with a temporary ' + word + '. Choose your own now. You cannot use the Command Center until you do.' : 'Enter your current password and a code from the authenticator app.') }), steps,
+      h('p', { class: 'note', text: ssoSetup ? 'First sign-in. One quick step: add this key to the code app on your phone, then type the first code. Your company login stays as it is.' : setup ? 'First sign-in. Two quick steps, then you can work: set up the code app, and choose your own ' + word + '.' : (forced ? 'You signed in with a temporary ' + word + '. Choose your own now. You cannot use the Command Center until you do.' : 'Enter your current password and a code from the authenticator app.') }), steps,
       setup ? h('div', { class: 'pwkeybox' }, h('small', { text: 'Your setup key' }), keyBox, h('button', { class: 'btn secondary', type: 'button', text: 'Copy key', onclick: function () { var t = keyBox.getAttribute('data-key') || ''; if (t && navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Key copied.', 'ok'); }, function () {}); } })) : null,
       h('label', { for: 'pw-code', text: setup ? 'Current 6-digit code shown in the app' : 'Code from the authenticator app' }), code,
-      h('label', { for: 'pw-cur', text: setup ? 'Temporary ' + word + ' you were given' : 'Current ' + word }), cur, h('label', { for: 'pw-new', text: pin ? 'Your new PIN (at least 6 numbers)' : 'Your new password (at least 12 characters)' }), n1, h('label', { for: 'pw-new2', text: 'Repeat the new ' + word }), n2,
+      ssoSetup ? null : h('label', { for: 'pw-cur', text: setup ? 'Temporary ' + word + ' you were given' : 'Current ' + word }), ssoSetup ? null : cur, ssoSetup ? null : h('label', { for: 'pw-new', text: pin ? 'Your new PIN (at least 6 numbers)' : 'Your new password (at least 12 characters)' }), ssoSetup ? null : n1, ssoSetup ? null : h('label', { for: 'pw-new2', text: 'Repeat the new ' + word }), ssoSetup ? null : n2,
       msg, h('div', { class: 'ivsubmit' }, btn,
         forced ? h('button', { class: 'btn secondary', type: 'button', text: 'Sign out', onclick: function () { api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } }) : h('button', { class: 'btn secondary', type: 'button', text: 'Cancel', onclick: function () { state.changingPassword = false; render(); } }))];
     if (setup) api('GET', '/ui/api/totp-setup').then(function (r) { keyBox.setAttribute('data-key', r.secret); keyBox.textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); }).catch(function () { keyBox.textContent = 'The key could not be loaded. Reload the page.'; });
