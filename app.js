@@ -556,6 +556,10 @@
       h('button', { class: 'btn secondary', type: 'button', text: 'Copy error details', onclick: function (ev) { var done = function () { ev.target.textContent = 'Copied. Paste it in the group chat.'; }; try { navigator.clipboard.writeText(detail).then(done, function () { window.prompt('Copy this:', detail); }); } catch (x) { window.prompt('Copy this:', detail); } } })));
   }
   var sendBulk = [];
+  function gradeChip(id) {   // owner, 19 Dec: the interviewer's score and the result word, visible without opening anything
+    var tt = state.tabData.totals && state.tabData.totals[id]; if (!tt) return null; var t = Math.round(Number(tt.total) * 10) / 10, mx = Number(tt.max) || 100; var w = ivResultWord(t, mx);
+    return h('span', { class: 'gradechip ' + (w === 'Passed' ? 'gpass' : w === 'On Hold' ? 'ghold' : 'gfail'), title: 'Score out of ' + mx + '. 75 percent or more is a pass.', text: 'Score ' + t + (mx !== 100 ? ' of ' + mx : '') + ' - ' + w });
+  }
   function sendRow(i, plan) {
     var who = i.company === 'RGAB' ? 'Counselor' : 'Advisor'; var msg = h('div', { class: 'sendmsg', role: 'status' }); var btn = null;
     if (plan.act === 'submit' || plan.act === 'advisor' || plan.act === 'release') btn = h('button', { class: 'btn bigbtn', type: 'button', text: plan.btn, onclick: function () { runSend(i, plan, btn, msg); } });
@@ -567,7 +571,7 @@
     return h('div', { class: 'sendrow ' + plan.group, 'data-id': i.id, tabindex: '0' },
       vw.length ? h('p', { class: 'viewchip' }, vw.map(function (x) { return x.name; }).join(' and ') + ' has this open now') : null,
       h('div', { class: 'sendtop' }, companyBadge(i.company), h('strong', { text: ' ' + (i.client_name || (i.details && i.details.client_name) || 'Client') }), h('span', { class: 'note', text: ' - ' + who + ': ' + (i.advisor_name || (i.details && i.details.advisor_name) || 'not known yet') + ' - interview ' + scDay(i.start) })),
-      h('p', { class: 'stepno ' + plan.group, text: stepNo }), pips, h('p', { class: 'sendtext', text: plan.text }), h('div', { class: 'actions' }, btn, plan.act === 'open' && plan.group === 'now' ? null : null, btn ? opn : opn), msg);
+      h('p', { class: 'stepno ' + plan.group, text: stepNo }), gradeChip(i.id), pips, h('p', { class: 'sendtext', text: plan.text }), h('div', { class: 'actions' }, btn, plan.act === 'open' && plan.group === 'now' ? null : null, btn ? opn : opn), msg);
   }
   function showPending(n) {   // menu number, browser tab title and (installed app) icon badge
     try { var b = document.querySelector('nav.tabs button[data-tab="send"]'); if (b) { b.textContent = 'Send results' + (n > 0 ? ' (' + n + ')' : ''); b.classList.toggle('hasn', n > 0); } } catch (e) { /* menu not drawn */ }
@@ -577,7 +581,7 @@
   function sendTab() {
     var now = Date.now(); var scores = {}; (state.tabData.scores || []).forEach(function (x) { scores[x.booking_id] = x; }); var holds = {}; (state.tabData.holds || []).forEach(function (x) { holds[x.booking_id] = x; });
     var relDone = function (i) { var d = i.details || {}; return i.assessment_status === 'released' || d.result_release === 'released'; };
-    var rows = (state.wide || []).filter(matches).filter(function (i) { return !isHistory(i); }).filter(function (i) {
+    var rows = (state.wide || []).filter(matches).filter(function (i) { return !isHistory(i) && !relNow(i.id); }).filter(function (i) {
       var end = Date.parse(i.end); if (i.status === 'completed') return !relDone(i) && now - Date.parse(i.start) < 21 * 86400000;
       return i.status === 'confirmed' && end < now && now - end < 3 * 86400000;
     }).map(function (i) { return { i: i, plan: sendPlan(i, scores[i.id], holds[i.id], (state.tabData.below || {})[i.id]) }; });
@@ -608,10 +612,11 @@
   }
 
   // ---- Today: the real command-center home (owner, 19 Dec). Big numbers, one tap to the right list, what to press next.
+  function relNow(id) { return !!(state.relLocal && Date.now() - (state.relLocal[id] || 0) < 600000); }
   function sendCompute() {
     var now = Date.now(); var scores = {}; (state.tabData.scores || []).forEach(function (x) { scores[x.booking_id] = x; }); var holds = {}; (state.tabData.holds || []).forEach(function (x) { holds[x.booking_id] = x; });
     var relDone = function (i) { var d = i.details || {}; return i.assessment_status === 'released' || d.result_release === 'released'; };
-    var rows = (state.wide || []).filter(function (i) { return !isHistory(i); }).filter(function (i) {
+    var rows = (state.wide || []).filter(function (i) { return !isHistory(i) && !relNow(i.id); }).filter(function (i) {
       var end = Date.parse(i.end); if (i.status === 'completed') return !relDone(i) && now - Date.parse(i.start) < 21 * 86400000;
       return i.status === 'confirmed' && end < now && now - end < 3 * 86400000;
     }).map(function (i) { return { i: i, plan: sendPlan(i, scores[i.id], holds[i.id]) }; });
@@ -641,7 +646,7 @@
     var nextCard = next.length ? h('div', { class: 'card homenext' }, h('h2', { text: 'Do these next (' + nowRows.length + ')' }),
       h('ul', { class: 'nextlist' }, next.map(function (r) {
         var nm = r.i.client_name || (r.i.details && r.i.details.client_name) || 'Client';
-        return h('li', null, companyBadge(r.i.company), h('strong', { text: ' ' + nm }), h('span', { class: 'note', text: ' - ' + r.plan.btn }), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { openDrawer(r.i.id); } }));
+        return h('li', null, companyBadge(r.i.company), h('strong', { text: ' ' + nm }), h('span', { class: 'note', text: ' - ' + r.plan.btn }), gradeChip(r.i.id), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { openDrawer(r.i.id); } }));
       })),
       h('div', { class: 'actions' }, h('button', { class: 'btn bigbtn', type: 'button', text: 'Go to Send results', onclick: function () { goTab('send'); } })))
       : h('div', { class: 'card allclear' }, h('span', { class: 'tick', 'aria-hidden': 'true', text: '\u2713' }), h('h2', { text: 'All clear' }), h('p', { class: 'note', text: 'Nothing is waiting for you to press. New results show here by themselves.' }));
@@ -2361,7 +2366,7 @@
       var dlg = h('dialog', { id: 'release-dialog' }, h('h3', { text: 'Release this result in ' + p.company + ' branding?' }), previewBlock(p), recBtn, dupNote, timing,
         h('p', { text: 'Release asks ' + p.company + ' to process this result using its own checks and sending schedule. A recorded release does not prove the e-mail was sent or delivered. Recipient, template and branding are validated by that company.' }),
         h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'release-confirm', type: 'button', disabled: !brandOk(p) || !!dupBox, text: 'Yes, release', onclick: function () {
-          dlg.close(); var rbody = {}; if (pick) { if (nowBox && nowBox.checked) rbody.send_now = true; else rbody.send_after_hours = parseInt(pick.value, 10); } api('POST', '/ui/api/booking/' + b.id + '/release', rbody).then(function (r) { var pending = recordCompanyAction(b, 'release', r); msg.className = pending ? 'note' : 'ok'; msg.textContent = pending ? 'Company verification is pending. Refresh the current interview to check its status.' : 'Release recorded by ' + b.company + '. ' + (r.delivery || 'Check the company result queue for the sending status.'); if (pending) softRender(); return refreshAll(); }).then(function () { openDrawer(b.id); }).catch(function (x) { msg.className = 'err'; msg.textContent = x.code === 'controls_disabled' ? 'Releases are frozen by management.' : x.code === 'incorrect_template' ? 'Blocked: wrong company template. An incident was recorded.' : x.message; });
+          dlg.close(); var rbody = {}; if (pick) { if (nowBox && nowBox.checked) rbody.send_now = true; else rbody.send_after_hours = parseInt(pick.value, 10); } api('POST', '/ui/api/booking/' + b.id + '/release', rbody).then(function (r) { var pending = recordCompanyAction(b, 'release', r); msg.className = pending ? 'note' : 'ok'; msg.textContent = pending ? 'Company verification is pending. Refresh the current interview to check its status.' : 'Release recorded by ' + b.company + '. ' + (r.delivery || 'Check the company result queue for the sending status.'); if (!pending) { state.relLocal = state.relLocal || {}; state.relLocal[b.id] = Date.now(); } if (pending) softRender(); return refreshAll(); }).then(function () { openDrawer(b.id); }).catch(function (x) { msg.className = 'err'; msg.textContent = x.code === 'controls_disabled' ? 'Releases are frozen by management.' : x.code === 'incorrect_template' ? 'Blocked: wrong company template. An incident was recorded.' : x.message; });
         } }), h('button', { class: 'btn secondary', type: 'button', text: 'Cancel', onclick: function () { dlg.close(); } })));
       document.body.appendChild(dlg); dlg.addEventListener('close', function () { disposePreviews(dlg); dlg.remove(); }); dlg.showModal();
     }).catch(function (x) { closeWait(); msg.className = 'err'; msg.textContent = friendlyError(x, b); });
@@ -3751,7 +3756,7 @@
     var rng = encodeURIComponent(isoStart(addDays(todayDubai(), -30))) + '&to=' + encodeURIComponent(isoStart(addDays(todayDubai(), 62)));
     if (t === 'calendar') { jobs.push(loadCalendar(!!quiet)); if (!limited()) jobs.push(api('GET', '/ui/api/availability?from=' + rng).then(function (a) { state.tabData.avail = a; }).catch(function () {})); }
     if (t === 'queues') jobs.push(loadWide());
-    if (t === 'send' || t === 'today') { jobs.push(api('GET', '/ui/api/viewing-now').then(function (x) { state.tabData.viewing = x.items || []; }).catch(function () { /* optional */ })); jobs.push(loadWide()); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; }).catch(function () { /* the list still works without the staged scores */ })); jobs.push(api('GET', '/ui/api/below-pass').then(function (x) { var m = {}; ((x && x.items) || []).forEach(function (r) { m[r.booking_id] = r.total; }); state.tabData.below = m; }).catch(function () { /* the server still refuses the release */ })); }
+    if (t === 'send' || t === 'today') { jobs.push(api('GET', '/ui/api/viewing-now').then(function (x) { state.tabData.viewing = x.items || []; }).catch(function () { /* optional */ })); jobs.push(loadWide()); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; state.tabData.totals = {}; (x.totals || []).forEach(function (t) { state.tabData.totals[t.booking_id] = t; }); }).catch(function () { /* the list still works without the staged scores */ })); jobs.push(api('GET', '/ui/api/below-pass').then(function (x) { var m = {}; ((x && x.items) || []).forEach(function (r) { m[r.booking_id] = r.total; }); state.tabData.below = m; }).catch(function () { /* the server still refuses the release */ })); }
     if (t === 'work') jobs.push(workLoad());
     if (t === 'confirmations' || t === 'offers') jobs.push(api('GET', '/ui/api/lists/' + t + (state.company ? '?company=' + state.company : '')).then(function (x) { state.tabData['list_' + t] = x; }).catch(function (e) { if (state.tab === t && generation === refreshGeneration) state.error = e.message; }));
     if (t === 'results') { var rr = resRange(); var rq = '/ui/api/results?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : ''); jobs.push(api('GET', '/ui/api/result-items?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : '')).then(function (x) { state.tabData.resItems = x; state.resItemsAt = Date.now(); }).catch(function () {}));
@@ -3779,7 +3784,8 @@
   function refresh() {
     prime();
     try { renderMain(); } catch (e) { var m = document.getElementById('main'); if (m) { m.textContent = ''; m.appendChild(h('p', { class: 'note', text: 'Loading...' })); } }   // this tab's data is not loaded yet: it is drawn when it arrives
-    return refreshTab();
+    if ((state.tab === 'send' || state.tab === 'today') && state.wide && Date.now() - (state.sendAt || 0) < 40000) return Promise.resolve();
+    return refreshTab().then(function () { if (state.tab === 'send' || state.tab === 'today') state.sendAt = Date.now(); });
   }
   // Opened from a company's own app: the address carries a one-time signed assertion in the part after #, which is removed from the address bar at once
   function takeLaunch() {

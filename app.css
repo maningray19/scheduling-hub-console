@@ -983,3 +983,5 @@ details.acct > summary::-webkit-details-marker { display: none; }
   .stepno.now { color: var(--brand); } .stepno.wait { color: var(--muted); }
   .sendmsg.ok { color: #6ee7a8; }
 }
+.gradechip { display: inline-block; margin: 2px 0 6px; padding: 3px 12px; border-radius: 999px; font-weight: 800; font-size: 14px; }
+.gradechip.gpass { background: #d6f0e2; color: #146c43; } .gradechip.ghold { background: #fff3d6; color: #7a5400; } .gradechip.gfail { background: #fde6e6; color: #8f2424; }
