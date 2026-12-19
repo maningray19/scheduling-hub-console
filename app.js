@@ -1141,7 +1141,7 @@
     if (c === 'not_applicable') return m + ' What to do: do this step in the ' + co + ' Interview Workspace; the request to allow it here has been sent.';
     if (c === 'invalid_transition') return (m || 'This step is not available now.') + ' What to do: press "Refresh company details"; the interview may already be at the next step. Read "Next step" above the buttons.';
     if (c === 'invalid_input' || st === 400) return (m || 'Something in the entry is not valid.') + ' What to do: correct the entry and try again.';
-    if (st === 403 || c === 'forbidden') return 'Your account may not do this. What to do: ask the owner.';
+    if (st === 403 || c === 'forbidden' || c === 'access_closed') { var why = String(m || '').trim(); var generic = !why || /^(forbidden|access denied|not allowed)\.?$/i.test(why); return (generic ? 'Refused (' + co + ', code ' + (c || st || 'forbidden') + ').' : 'Refused: ' + why) + ' What to do: press "Refresh company details" and look at "Next step" above the buttons. If this step is not offered there, it must be done by the interviewer, the advisor or the owner. Tell the owner the interview and the time, so the reason can be read in the record.'; }
     if (st === 404 || c === 'not_found') return 'This interview or item was not found. What to do: press "Refresh company details". If it stays missing, tell the owner which interview it is.';
     return (m || 'Something went wrong.') + ' What to do: press "Refresh company details" and try once more. If it fails again, tell the owner what you pressed and the time.';
   }
