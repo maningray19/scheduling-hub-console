@@ -503,7 +503,7 @@
 
   // ---- Send results: the one page that says what to press next for every finished interview (owner, 19 Dec)
   var SEND_STEPS = ['Interview', 'Score', 'Submitted', 'Confirmed', 'Released'];
-  function sendPlan(i, staged, hold) {
+  function sendPlan(i, staged, hold, below) {
     var who = i.company === 'RGAB' ? 'counselor' : 'advisor'; var a = i.assessment_status || 'none';
     var rank = { none: 0, draft: 0, submitted: 2, awaiting_advisor: 3, approved: 4, released: 5 }[a] || 0;
     var done = rank >= 4 ? rank : rank >= 2 ? 3 : staged ? 2 : i.status === 'completed' ? 1 : 0;
@@ -514,6 +514,7 @@
     if (a === 'awaiting_advisor') return { group: 'wait', done: 3, act: 'open', btn: 'Open', text: 'Waiting for the ' + who + ' to confirm. Nothing for you to press yet.' };
     var conf = String((i.details || {}).advisor_confirmation || '').toLowerCase();   // owner, 19 Dec: a general 'approved' from the company is NOT the advisor's or counselor's confirmation; while that is still pending nothing can be released
     if (a === 'approved' && conf && conf !== 'confirmed') return { group: 'wait', done: 3, act: 'open', btn: 'Open', text: 'The company shows this result as approved, but the ' + who + ' has NOT confirmed the client details yet (' + conf.replace('_', ' ') + '). Nothing to release until the ' + who + ' confirms. Open it to see the answer.' };
+    if (below != null && below < 75 && (a === 'approved' || a === 'awaiting_advisor' || a === 'submitted')) return { group: 'wait', done: 1, act: 'open', btn: 'Open', blocked: true, text: 'BLOCKED: the score is ' + below + ' of 100, below the pass mark of 75. A result below 75 is never sent to the client. Open it: get the video CV, score the interview again so it reaches 75 or more, and confirm the new score.' };
     if (a === 'approved') return { group: 'now', done: 4, act: 'release', btn: 'Release the result', text: (staged && Number(staged.total) < 75 ? 'BELOW THE PASS MARK (' + staged.total + '). When you press the button you are asked to confirm that the video CV and the client photos or videos are in the Google Drive. ' : '') + 'The ' + who + ' confirmed. Press the button to release the result to the client.' };
     return { group: 'wait', done: done, act: 'open', btn: 'Take over the score', text: 'Waiting for the interviewer\'s score. If the interviewer cannot score, open it and take over.' };
   }
@@ -579,7 +580,7 @@
     var rows = (state.wide || []).filter(matches).filter(function (i) { return !isHistory(i); }).filter(function (i) {
       var end = Date.parse(i.end); if (i.status === 'completed') return !relDone(i) && now - Date.parse(i.start) < 21 * 86400000;
       return i.status === 'confirmed' && end < now && now - end < 3 * 86400000;
-    }).map(function (i) { return { i: i, plan: sendPlan(i, scores[i.id], holds[i.id]) }; });
+    }).map(function (i) { return { i: i, plan: sendPlan(i, scores[i.id], holds[i.id], (state.tabData.below || {})[i.id]) }; });
     rows.sort(function (a, b) { return Date.parse(a.i.start) - Date.parse(b.i.start); });
     sendBulk = [];
     var nowRows = rows.filter(function (r) { return r.plan.group === 'now'; }); var waitRows = rows.filter(function (r) { return r.plan.group === 'wait'; });
@@ -1106,6 +1107,7 @@
     var info = typeof relInfo === 'function' ? relInfo(b) : null;
     if (dr.seeded) return { ready: false, text: 'Checking ' + who + ' confirmation and release status…' };
     if (info) return { ready: false, text: info.text };
+    var ivs = dr.ivScore; if (ivs && ivs.score) { var vv = ivs.video; var tot = vv && vv.approved_at && vv.final_total != null ? vv.final_total : ivs.score.total; if (tot < 75) return { ready: false, text: 'BLOCKED: the score is ' + tot + ' of 100, below the pass mark of 75. A result below 75 is never sent to the client. Get the video CV, score the interview again so it reaches 75 or more, and confirm the new score.' }; }
     if (mailAlreadySent(dr)) return { ready: false, text: b.company + ' already reports the result e-mail sent.' };
     if (b.status !== 'completed') return { ready: false, text: 'The interview must be completed before release.' };
     if (b.assessment_status !== 'approved') return { ready: false, text: 'Waiting for ' + who + ' confirmation.' };
@@ -2327,15 +2329,11 @@
       var sc = r && r.score; var v = r && r.video; var crit = (r && r.criteria) || []; var max = crit.reduce(function (t, c) { return t + c.max; }, 0);
       var total = v && v.approved_at && v.final_total != null ? v.final_total : sc ? sc.total : null;
       if (total == null || !max || ivResultWord(total, max) === 'Passed') return confirmReleaseGo(b, msg);
-      var word = ivResultWord(total, max); var reassessed = !!(v && v.approved_at && v.outcome === 'reassessed');
-      var ok = h('input', { type: 'checkbox', id: 'drive-ok' }); var go = h('button', { class: 'btn', type: 'button', id: 'drive-go', text: 'Continue to release', disabled: !reassessed });
-      if (!reassessed) ok.addEventListener('change', function () { go.disabled = !ok.checked; });
-      var dlg = h('dialog', { id: 'below-pass-dialog' }, h('h3', { text: 'This result is below the pass mark: ' + total + ' of ' + max + ' (' + word + ')' }),
-        h('p', { text: reassessed ? 'The video CV was received and the interview was scored again. The new score is ' + total + ' (' + word + ').' : v && v.approved_at ? 'The video CV review was closed without a video CV.' : 'No video CV review has been finished for this interview.' }),
-        h('div', { class: 'dupwarn' }, h('strong', { text: 'Before this goes to the client, check the Google Drive: ' }), 'is the client\'s video CV, and any photos or videos of the client, saved there? If the video CV came after the interview, score the interview again first, then release.'),
-        reassessed ? null : h('label', { class: 'checkline' }, ok, ' I checked the Google Drive. The video CV and the client\'s photos or videos are saved there, or the client has none.'),
-        h('div', { class: 'ivsubmit' }, go, h('button', { class: 'btn secondary', type: 'button', text: 'Not yet: open the video CV review', onclick: function () { dlg.close(); dlg.remove(); openDrawer(b.id); } }), h('button', { class: 'btn secondary', type: 'button', text: 'Cancel', onclick: function () { dlg.close(); dlg.remove(); } })));
-      go.addEventListener('click', function () { dlg.close(); dlg.remove(); confirmReleaseGo(b, msg); });
+      var word = ivResultWord(total, max);
+      var dlg = h('dialog', { id: 'below-pass-dialog' }, h('h3', { text: 'This result cannot be released: ' + total + ' of 100 (' + word + ')' }),
+        h('p', { text: 'The pass mark is 75. A result below the pass mark is never sent to the client, even after a video CV review that was closed without a video CV.' }),
+        h('div', { class: 'dupwarn' }, h('strong', { text: 'What to do: ' }), 'get the client\'s video CV (and any photos or videos), check they are saved in the Google Drive, score the interview again so the result reaches 75 or more, and confirm the new score. Then the Release button opens.'),
+        h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', text: 'Open the video CV review', onclick: function () { dlg.close(); dlg.remove(); openDrawer(b.id); } }), h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } })));
       document.body.appendChild(dlg); dlg.showModal();
     }).catch(function () { confirmReleaseGo(b, msg); });   // if the check cannot be made, the normal release steps (preview, confirmation) still apply
   }
@@ -3753,7 +3751,7 @@
     var rng = encodeURIComponent(isoStart(addDays(todayDubai(), -30))) + '&to=' + encodeURIComponent(isoStart(addDays(todayDubai(), 62)));
     if (t === 'calendar') { jobs.push(loadCalendar(!!quiet)); if (!limited()) jobs.push(api('GET', '/ui/api/availability?from=' + rng).then(function (a) { state.tabData.avail = a; }).catch(function () {})); }
     if (t === 'queues') jobs.push(loadWide());
-    if (t === 'send' || t === 'today') { jobs.push(api('GET', '/ui/api/viewing-now').then(function (x) { state.tabData.viewing = x.items || []; }).catch(function () { /* optional */ })); jobs.push(loadWide()); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; }).catch(function () { /* the list still works without the staged scores */ })); }
+    if (t === 'send' || t === 'today') { jobs.push(api('GET', '/ui/api/viewing-now').then(function (x) { state.tabData.viewing = x.items || []; }).catch(function () { /* optional */ })); jobs.push(loadWide()); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; }).catch(function () { /* the list still works without the staged scores */ })); jobs.push(api('GET', '/ui/api/below-pass').then(function (x) { var m = {}; ((x && x.items) || []).forEach(function (r) { m[r.booking_id] = r.total; }); state.tabData.below = m; }).catch(function () { /* the server still refuses the release */ })); }
     if (t === 'work') jobs.push(workLoad());
     if (t === 'confirmations' || t === 'offers') jobs.push(api('GET', '/ui/api/lists/' + t + (state.company ? '?company=' + state.company : '')).then(function (x) { state.tabData['list_' + t] = x; }).catch(function (e) { if (state.tab === t && generation === refreshGeneration) state.error = e.message; }));
     if (t === 'results') { var rr = resRange(); var rq = '/ui/api/results?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : ''); jobs.push(api('GET', '/ui/api/result-items?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : '')).then(function (x) { state.tabData.resItems = x; state.resItemsAt = Date.now(); }).catch(function () {}));
