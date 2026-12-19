@@ -579,7 +579,7 @@
   function autoDone(id) { var d = state.auto && state.auto.due; return d ? (d.done || []).filter(function (x) { return x.booking_id === id; })[0] : null; }
   function autoNote(id, who) {
     var dn = autoDone(id); if (dn) return h('p', { class: 'autonote done', role: 'status', text: 'Sent to the ' + who + ' by the system at ' + localTime(dn.at) + ' (Dubai). Nothing to click.' });
-    var du = autoDue(id); if (!du) return null;
+    var du = autoDue(id); if (!du || du.claimed) return null;
     if (du.held) return h('p', { class: 'autonote hold', role: 'status' }, 'On hold: the system will NOT send this. ', h('button', { class: 'btn secondary', type: 'button', text: 'Let the system send it', onclick: function () { api('POST', '/ui/api/automation/hold', { booking_id: id, hold: false }).then(function () { return autoPoll(); }).then(function () { softRender(); }); } }));
     var secs = Math.max(0, Math.round((Date.parse(du.due_at) - Date.now()) / 1000)); var txt = secs > 0 ? 'The system sends this to ' + who + ' by itself at ' + localTime(du.due_at) + ' (Dubai). Nothing to click.' : 'The system is sending this to the ' + who + ' now. Nothing to click.';
     return h('p', { class: 'autonote wait', role: 'status' }, txt + ' ', h('button', { class: 'btn secondary', type: 'button', text: 'Hold', title: 'Stop the system sending this one', onclick: function () { api('POST', '/ui/api/automation/hold', { booking_id: id, hold: true }).then(function () { return autoPoll(); }).then(function () { softRender(); }); } }));
