@@ -1261,6 +1261,10 @@
         mail.scheduled_for && !isNaN(Date.parse(mail.scheduled_for)) ? h('p', { text: 'Scheduled for ' + localDate(mail.scheduled_for) + ' at ' + localTime(mail.scheduled_for) + ' Dubai time.' }) : null,
         h('p', { class: 'note', text: 'Release hands the result to ' + b.company + '. A scheduled result has not been sent yet. Check Results sent for the company\'s sending and delivery reports.' })) : null,
       !sending.length ? h('p', { class: 'note', text: b.company + ' is not offering a change to the sending schedule for this interview and account right now.' }) : h('h4', { text: 'Sending controls' }),
+      (state.user && state.user.role === 'approver' && b.company === 'RGOS' && mail && mail.scheduled_for && Date.parse(mail.scheduled_for) > Date.now() - 600000 && !/sent|deliver|bounce/i.test(String(mail.state || ''))) ? h('div', { class: 'actions' }, h('button', { class: 'btn bigbtn', type: 'button', id: 'send-queued-now', text: 'Send the e-mail now (Super Admin)', onclick: function (ev) {
+        if (!window.confirm('Send the result e-mail to the client now? It goes once, to the address already on file.')) return; var bt = ev.currentTarget; bt.disabled = true; msg.className = 'note'; msg.textContent = 'Sending now...';
+        api('POST', '/ui/api/booking/' + b.id + '/release', { send_now: true }).then(function () { msg.className = 'ok'; msg.textContent = 'Done: the company moved the e-mail to now. It is reported as sent here when the company confirms.'; return refreshAll(); }).then(function () { openDrawer(b.id); }).catch(function (x) { bt.disabled = false; msg.className = 'err'; msg.textContent = friendlyError(x, b); });
+      } })) : null,
       h('div', { class: 'actions' }, sending.concat(other).map(function (a) {
         return h('button', { class: 'btn secondary', type: 'button', 'data-ws': a.id, text: a.label, disabled: a.id === 'reschedule' && !!pendingActionFor(b), onclick: function () {
           if (a.id === 'reschedule' && pendingActionFor(b)) return;
