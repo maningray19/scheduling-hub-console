@@ -7,7 +7,7 @@
   --focus: #0ea5e9; --shadow: 0 1px 2px #1b25461a, 0 10px 28px -14px #1b254659; --radius: 16px;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #0a0f1d; --bg2: #101831; --panel: #131a2d; --panel2: #18213a; --fg: #e9edfb; --muted: #9aa6c6; --line: #263154; --brand: #2dd4bf; --brand2: #38bdf8; --brand-fg: #04201d;
+  :root { --bg: #141b2e; --bg2: #1a2440; --panel: #1d2740; --panel2: #25304d; --fg: #f1f4fd; --muted: #b0bbd8; --line: #3a4a74; --brand: #2dd4bf; --brand2: #38bdf8; --brand-fg: #04201d;
     --ok: #4ade9c; --warn: #fbbf5e; --bad: #ff8a80; --rgos: #fbbf5e; --rgos-bg: #3a2a0d; --rgos-ac: #f59e0b; --rgab: #8fb5ff; --rgab-bg: #15264d; --rgab-ac: #5b8cff;
     --focus: #38bdf8; --shadow: 0 1px 2px #0006, 0 14px 34px -16px #000a; }
 }
@@ -991,3 +991,8 @@ details.acct > summary::-webkit-details-marker { display: none; }
 .nextitem .nwhat { grid-area: what; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .nextitem .btn { grid-area: btn; margin: 0; min-width: 84px; justify-self: end; }
 .nextitem .gradechip { margin: 0; }
+/* alignment on phones: keep text left, wrap long names, same spacing on every card row (owner, 19 Dec) */
+.sendtop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .sendtop strong { overflow-wrap: anywhere; } .sendtop .note { flex-basis: 100%; margin: 0; }
+.sendrow .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .sendrow p { margin: 4px 0; text-align: left; }
+.sctile .num, .sctile .lbl { text-align: left; }
+.howto ol { padding-left: 18px; margin-left: 0; }
