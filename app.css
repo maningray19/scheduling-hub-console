@@ -985,3 +985,9 @@ details.acct > summary::-webkit-details-marker { display: none; }
 }
 .gradechip { display: inline-block; margin: 2px 0 6px; padding: 3px 12px; border-radius: 999px; font-weight: 800; font-size: 14px; }
 .gradechip.gpass { background: #d6f0e2; color: #146c43; } .gradechip.ghold { background: #fff3d6; color: #7a5400; } .gradechip.gfail { background: #fde6e6; color: #8f2424; }
+/* Today list: every row has the same layout, name on top, action and score underneath, Open on the right (owner, 19 Dec) */
+.nextlist li.nextitem { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "who btn" "what btn"; align-items: center; gap: 4px 12px; padding: 12px 0; }
+.nextitem .nwho { grid-area: who; display: flex; align-items: center; gap: 8px; min-width: 0; } .nextitem .nwho strong { overflow-wrap: anywhere; }
+.nextitem .nwhat { grid-area: what; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.nextitem .btn { grid-area: btn; margin: 0; min-width: 84px; justify-self: end; }
+.nextitem .gradechip { margin: 0; }

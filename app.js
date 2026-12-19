@@ -646,7 +646,7 @@
     var nextCard = next.length ? h('div', { class: 'card homenext' }, h('h2', { text: 'Do these next (' + nowRows.length + ')' }),
       h('ul', { class: 'nextlist' }, next.map(function (r) {
         var nm = r.i.client_name || (r.i.details && r.i.details.client_name) || 'Client';
-        return h('li', null, companyBadge(r.i.company), h('strong', { text: ' ' + nm }), h('span', { class: 'note', text: ' - ' + r.plan.btn }), gradeChip(r.i.id), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { openDrawer(r.i.id); } }));
+        return h('li', { class: 'nextitem' }, h('div', { class: 'nwho' }, companyBadge(r.i.company), h('strong', { text: nm })), h('div', { class: 'nwhat' }, h('span', { class: 'note', text: r.plan.btn }), gradeChip(r.i.id)), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { openDrawer(r.i.id); } }));
       })),
       h('div', { class: 'actions' }, h('button', { class: 'btn bigbtn', type: 'button', text: 'Go to Send results', onclick: function () { goTab('send'); } })))
       : h('div', { class: 'card allclear' }, h('span', { class: 'tick', 'aria-hidden': 'true', text: '\u2713' }), h('h2', { text: 'All clear' }), h('p', { class: 'note', text: 'Nothing is waiting for you to press. New results show here by themselves.' }));
