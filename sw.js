@@ -8,7 +8,7 @@
    - It does not touch /build.json or the version watch: those requests are not intercepted at all.
    Kill switch: /sw-off.json. If it says {"off":true} this worker deletes its stores and unregisters itself (checked at start and at most every 30 minutes while a page is opened).
    Rollback: publish sw-tombstone.js as sw.js (an empty worker that clears the caches and unregisters itself), or set sw-off.json to {"off":true}. */
-var CORE_SW_VERSION = 'core-pwa-20261207-1'; /* change this text whenever sw.js changes, e.g. core-pwa-20261128-1 */
+var CORE_SW_VERSION = 'core-pwa-20261219-1'; /* change this text whenever sw.js changes, e.g. core-pwa-20261128-1 */
 var CORE_SW_CACHE = CORE_SW_VERSION;
 var CORE_SW_SHELL = ['/offline.html', '/assets/core-icon-192.png', '/assets/core-icon-maskable-192.png'];
 var CORE_SW_BYPASS = new RegExp('^/(preview-frame|booking-backup)');

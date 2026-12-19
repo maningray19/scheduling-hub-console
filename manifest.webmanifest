@@ -1,6 +1,6 @@
 {
-  "name": "Facilitator Command Center",
-  "short_name": "Core",
+  "name": "Interview Command Center",
+  "short_name": "Command Center",
   "description": "Shared interview scheduling and bookings",
   "id": "/",
   "start_url": "/?source=pwa",

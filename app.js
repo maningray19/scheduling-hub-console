@@ -1,5 +1,5 @@
 'use strict';
-// Facilitator Command Center (development build, synthetic data). No framework, no inline script, textContent only.
+// Interview Command Center (development build, synthetic data). No framework, no inline script, textContent only.
 (function () {
   var TZ = 'Asia/Dubai';
   var root = document.getElementById('app');
@@ -575,7 +575,7 @@
   }
   function showPending(n) {   // menu number, browser tab title and (installed app) icon badge
     try { var b = document.querySelector('nav.tabs button[data-tab="send"]'); if (b) { b.textContent = 'Send results' + (n > 0 ? ' (' + n + ')' : ''); b.classList.toggle('hasn', n > 0); } } catch (e) { /* menu not drawn */ }
-    try { document.title = (n > 0 ? '(' + n + ') ' : '') + 'Facilitator Command Center'; } catch (e) { /* ignore */ }
+    try { document.title = (n > 0 ? '(' + n + ') ' : '') + 'Interview Command Center'; } catch (e) { /* ignore */ }
     try { if (navigator.setAppBadge) { if (n > 0) navigator.setAppBadge(n).catch(function () {}); else navigator.clearAppBadge().catch(function () {}); } } catch (e) { /* not supported */ }
   }
   function sendTab() {
@@ -2523,7 +2523,7 @@
       }
       step.then(function (j) { var own = !cfg.mfa || j.password_only; stage = 'core'; status.textContent = 'Your login is accepted. Opening the Command Center...'; typedSso = own ? totp.value.trim() : ''; return api('POST', '/ui/api/login-sso', { company: method, token: j.access_token, totp: own ? totp.value : undefined }); })
         .then(function () { return init(); }).then(function () { offerPasskey(typedSso); }).catch(fail);
-    } }, h('h1', { text: 'Facilitator Command Center' }), h('p', { text: 'Private. Authorised facilitator and management only.' }),
+    } }, h('h1', { text: 'Interview Command Center' }), h('p', { text: 'Private. Authorised facilitator and management only.' }),
       canPasskey ? h('button', { class: 'btn pkbtn', type: 'button', id: 'pk-login', text: 'Sign in with fingerprint or Face ID', onclick: function (ev) { var x = ev.currentTarget; x.disabled = true; err.textContent = ''; passkeySignIn().then(function () { return init(); }).catch(function (e) { x.disabled = false; err.textContent = e && e.name === 'NotAllowedError' ? 'Passkey sign-in was cancelled.' : e && e.status === 401 ? 'This fingerprint or Face ID is not accepted. Sign in with your PIN or password and the code, then add it again.' : (e && e.message) || 'Passkey sign-in did not work.'; }); } }) : null,
       canPasskey ? h('p', { class: 'note', text: 'Works after you have added it once on this device: sign in below, then use the button at the top.' }) : null,
       methods.length > 1 ? h('div', { class: 'seg login-methods', role: 'group', 'aria-label': 'Sign in with' }, methods.map(function (m) { return h('button', { type: 'button', 'aria-pressed': String(method === m[0]), text: m[1], onclick: function () { state.loginMethod = m[0]; render(); } }); })) : null,
@@ -3571,7 +3571,7 @@
       frozen ? h('div', { class: 'banner', role: 'alert', text: 'EMERGENCY FREEZE ACTIVE: new bookings' + (state.controls.releases_enabled === false ? ' and result releases are' : ' are') + ' disabled. Existing appointments are unaffected.' }) : null,
       warnBar(),
       window.PIC_ENV === 'live' ? null : h('div', { class: 'synth', text: 'DEVELOPMENT BUILD - synthetic data only. Assessment templates shown are clearly marked placeholders, not approved templates.' }),
-      h('header', { class: 'topbar' }, h('h1', { text: limited() ? 'Interviews' : 'Facilitator Command Center' }), limited() ? worldClock(IV_CLOCK) : worldClock(), h('span', { class: 'badge', text: limited() ? u.display_name : u.display_name + ' - ' + u.role }),
+      h('header', { class: 'topbar' }, h('h1', { text: limited() ? 'Interviews' : 'Interview Command Center' }), limited() ? worldClock(IV_CLOCK) : worldClock(), h('span', { class: 'badge', text: limited() ? u.display_name : u.display_name + ' - ' + u.role }),
         acctMenu(u)),
       limited() ? ivNav() : h('nav', { class: 'tabs', role: 'tablist' }, (function () {
         var staff = u.role === 'facilitator' || u.role === 'approver'; var byId = {}; tabs.forEach(function (t) { byId[t[0]] = t; });

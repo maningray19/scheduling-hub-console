@@ -1,4 +1,4 @@
-/* Facilitator Command Center - "Aurora" theme. System fonts only; no inline styles anywhere (strict CSP). Every animation is off for reduced-motion users. */
+/* Interview Command Center - "Aurora" theme. System fonts only; no inline styles anywhere (strict CSP). Every animation is off for reduced-motion users. */
 :root {
   --bg: #eef1f8; --bg2: #e3e9fb; --panel: #ffffff; --panel2: #f6f8fd; --fg: #141a2e; --muted: #5b6684; --line: #dfe5f1;
   --brand: #0f766e; --brand2: #0891b2; --brand-fg: #ffffff; --ok: #0f8f62; --warn: #b45309; --bad: #d92d20;

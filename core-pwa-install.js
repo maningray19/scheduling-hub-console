@@ -1,5 +1,5 @@
 'use strict';
-/* CORE-PWA-INSTALL-TEMPLATE: "Install the app" for the Facilitator Command Center.
+/* CORE-PWA-INSTALL-TEMPLATE: "Install the app" for the Interview Command Center.
    - Registers /sw.js?v=... (scope /; the version in the address defeats the CDN, which keeps a plain /sw.js for 7 days) once per page, with the browser never using a stored copy of the worker file.
    - Makes sure the page points to /manifest.webmanifest (some portal pages did not).
    - Shows a small "Install app" button (bottom left) only when the browser can install the app (Chrome, Edge, Android) or on iPhone / iPad Safari,
@@ -41,7 +41,7 @@
     if (btn || off || standalone() || dismissed() || hidden() || !doc.body) { return; }
     css();
     btn = doc.createElement('button'); btn.type = 'button'; btn.id = 'core-pwa-btn';
-    btn.setAttribute('data-action', 'pwa-install-open'); btn.setAttribute('aria-label', 'Install the Facilitator Command Center app');
+    btn.setAttribute('data-action', 'pwa-install-open'); btn.setAttribute('aria-label', 'Install the Interview Command Center app');
     btn.textContent = 'Install app';
     btn.addEventListener('click', openCard);
     doc.body.appendChild(btn);
@@ -53,9 +53,9 @@
     if (card) { return; }
     css();
     card = doc.createElement('div'); card.id = 'core-pwa-ov'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Install the app');
-    var h = '<div id="core-pwa-card"><h2>Install the app</h2><p>Open Facilitator Command Center like an app from your desktop, taskbar or phone home screen. It is the same portal and the same sign-in; it opens in its own window.</p>';
+    var h = '<div id="core-pwa-card"><h2>Install the app</h2><p>Open Interview Command Center like an app from your desktop, taskbar or phone home screen. It is the same portal and the same sign-in; it opens in its own window.</p>';
     if (deferred) { h += '<div class="core-pwa-row core-pwa-first"><button type="button" class="core-pwa-go" data-action="pwa-install-go">Install now</button></div>'; }
-    h += '<h3>Windows or Mac (Chrome or Edge)</h3><ol><li>Click the install icon at the right end of the address bar, or open the browser menu.</li><li>Choose Install Facilitator Command Center (Chrome) or Apps, then Install this site as an app (Edge).</li></ol>' +
+    h += '<h3>Windows or Mac (Chrome or Edge)</h3><ol><li>Click the install icon at the right end of the address bar, or open the browser menu.</li><li>Choose Install Interview Command Center (Chrome) or Apps, then Install this site as an app (Edge).</li></ol>' +
       '<h3>Android (Chrome)</h3><ol><li>Tap the three dots, then Install app or Add to Home screen.</li></ol>' +
       '<h3>iPhone or iPad (Safari)</h3><ol><li>Tap the Share button, then Add to Home Screen, then Add.</li></ol>' +
       '<p class="core-pwa-fine">The app needs the internet and shows no saved work offline. Signing out works the same as in the browser.</p>' +
