@@ -288,8 +288,8 @@
       if (!calLookup(r)) calFetch(r).catch(function () {});
     });
   }
-  function loadWide() {
-    var from = addDays(todayDubai(), -30), to = addDays(todayDubai(), 62);
+  function loadWide(narrow) {   // owner, 19 Dec: Today and Send results only need the last three weeks, so they ask for less and open much faster
+    var from = addDays(todayDubai(), narrow ? -22 : -30), to = addDays(todayDubai(), narrow ? 2 : 62);
     return api('GET', '/ui/api/calendar?from=' + encodeURIComponent(isoStart(from)) + '&to=' + encodeURIComponent(isoStart(to)))
       .then(function (j) { state.wide = uniqueBookings(j.items); if (state.tab === 'queues' || state.tab === 'send' || state.tab === 'today') state.error = null; if (typeof updateTopClocks === 'function') updateTopClocks(); }).catch(function (e) { if (state.tab === 'queues' || state.tab === 'send') state.error = e.message; });
   }
@@ -612,7 +612,7 @@
   }
 
   // ---- Today: the real command-center home (owner, 19 Dec). Big numbers, one tap to the right list, what to press next.
-  function relNow(id) { return !!(state.relLocal && Date.now() - (state.relLocal[id] || 0) < 600000); }
+  function relNow(id) { return !!((state.relLocal && Date.now() - (state.relLocal[id] || 0) < 600000) || (state.tabData.relCore && state.tabData.relCore[id])); }
   function sendCompute() {
     var now = Date.now(); var scores = {}; (state.tabData.scores || []).forEach(function (x) { scores[x.booking_id] = x; }); var holds = {}; (state.tabData.holds || []).forEach(function (x) { holds[x.booking_id] = x; });
     var relDone = function (i) { var d = i.details || {}; return i.assessment_status === 'released' || d.result_release === 'released'; };
@@ -2408,7 +2408,7 @@
   // owner, 19 Dec: the top strip shows the countries the clients applied to most (from the interviews on the list), not a fixed list of cities
   function topClockIds() {
     if (!state.topAsked && state.user && !limited() && (state.user.role === 'facilitator' || state.user.role === 'approver')) { state.topAsked = true; loadTopCountries(); }
-    if (!state.wide && !state.wideAsked && !limited() && typeof loadWide === 'function') { state.wideAsked = true; loadWide(); }   // the list arrives a moment later and the strip is redrawn
+   // the list arrives a moment later and the strip is redrawn
     var cnt = {}; if (state.topCountries) Object.keys(state.topCountries).forEach(function (k) { cnt[k.toLowerCase()] = state.topCountries[k]; });
     if (!Object.keys(cnt).length) (state.wide || []).forEach(function (i) { var c = i.details && i.details.country_applied; if (c) { c = String(c).trim().toLowerCase(); cnt[c] = (cnt[c] || 0) + 1; } });
     var ids = []; var n = {}; Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).forEach(function (c) { if (ids.length >= 7) return; var p = WC_ALL.filter(function (x) { return x.country.toLowerCase() === c && x.id !== 'ae-dubai'; })[0]; if (p) { ids.push(p.id); n[p.id] = cnt[c]; } });
@@ -3756,7 +3756,7 @@
     var rng = encodeURIComponent(isoStart(addDays(todayDubai(), -30))) + '&to=' + encodeURIComponent(isoStart(addDays(todayDubai(), 62)));
     if (t === 'calendar') { jobs.push(loadCalendar(!!quiet)); if (!limited()) jobs.push(api('GET', '/ui/api/availability?from=' + rng).then(function (a) { state.tabData.avail = a; }).catch(function () {})); }
     if (t === 'queues') jobs.push(loadWide());
-    if (t === 'send' || t === 'today') { jobs.push(api('GET', '/ui/api/viewing-now').then(function (x) { state.tabData.viewing = x.items || []; }).catch(function () { /* optional */ })); jobs.push(loadWide()); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; state.tabData.totals = {}; (x.totals || []).forEach(function (t) { state.tabData.totals[t.booking_id] = t; }); }).catch(function () { /* the list still works without the staged scores */ })); jobs.push(api('GET', '/ui/api/below-pass').then(function (x) { var m = {}; ((x && x.items) || []).forEach(function (r) { m[r.booking_id] = r.total; }); state.tabData.below = m; }).catch(function () { /* the server still refuses the release */ })); }
+    if (t === 'send' || t === 'today') { jobs.push(api('GET', '/ui/api/viewing-now').then(function (x) { state.tabData.viewing = x.items || []; }).catch(function () { /* optional */ })); jobs.push(loadWide(true)); jobs.push(api('GET', '/ui/api/interviewer-scores/queue').then(function (x) { state.tabData.scores = x.items || []; state.tabData.holds = x.holds || []; state.tabData.totals = {}; (x.totals || []).forEach(function (t) { state.tabData.totals[t.booking_id] = t; }); state.tabData.relCore = {}; (x.released || []).forEach(function (id) { state.tabData.relCore[id] = 1; }); }).catch(function () { /* the list still works without the staged scores */ })); jobs.push(api('GET', '/ui/api/below-pass').then(function (x) { var m = {}; ((x && x.items) || []).forEach(function (r) { m[r.booking_id] = r.total; }); state.tabData.below = m; }).catch(function () { /* the server still refuses the release */ })); }
     if (t === 'work') jobs.push(workLoad());
     if (t === 'confirmations' || t === 'offers') jobs.push(api('GET', '/ui/api/lists/' + t + (state.company ? '?company=' + state.company : '')).then(function (x) { state.tabData['list_' + t] = x; }).catch(function (e) { if (state.tab === t && generation === refreshGeneration) state.error = e.message; }));
     if (t === 'results') { var rr = resRange(); var rq = '/ui/api/results?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : ''); jobs.push(api('GET', '/ui/api/result-items?from=' + encodeURIComponent(isoStart(rr[0])) + '&to=' + encodeURIComponent(isoStart(rr[1])) + (state.company ? '&company=' + state.company : '')).then(function (x) { state.tabData.resItems = x; state.resItemsAt = Date.now(); }).catch(function () {}));
