@@ -750,10 +750,10 @@
   function exportRanking() {
     var r = state.tabData.results; if (!r) return; var rg = resRange();
     var list = (r.by_advisor || []).filter(function (a) { return !state.company || a.company === state.company; });
-    var rows = [['Company', 'Advisor / counselor', 'Sent', 'Delivered', 'Opened', 'Accepted', 'Rejected', 'Ignored', 'Answered', 'Acceptance rate %', 'Rejection rate %', 'Average answer time (hours)']].concat(list.map(function (a) {
-      var dec = a.accepted + a.rejected;
+    var rows = [['Company', 'Advisor / counselor', 'Sent', 'Delivered', 'Opened', 'Accepted', 'Rejected', 'Ignored', 'Answered', 'Acceptance rate % (of results that reached the client)', 'Rejection rate % (of results that reached the client)', 'Average answer time (hours)']].concat(list.map(function (a) {
+      var dec = a.accepted + a.rejected; var base = Math.max(0, a.released - (a.bounced || 0) - (a.waiting_for_company || 0));
       return [a.company, a.advisor_name || (a.advisor_ref ? 'Name not yet received' : 'No counselor on record'), a.released, a.delivered, a.opened, a.accepted, a.rejected, a.ignored, dec,
-        dec ? Math.round(1000 * a.accepted / dec) / 10 : '', dec ? Math.round(1000 * a.rejected / dec) / 10 : '', a.avg_answer_hours === null || a.avg_answer_hours === undefined ? '' : a.avg_answer_hours];
+        base ? Math.round(1000 * a.accepted / base) / 10 : '', base ? Math.round(1000 * a.rejected / base) / 10 : '', a.avg_answer_hours === null || a.avg_answer_hours === undefined ? '' : a.avg_answer_hours];
     }));
     return downloadCsv('ranking_' + rg[0] + '_to_' + addDays(rg[1], -1) + (state.company ? '_' + state.company : '') + '.csv', rows, 'ranking');
   }
@@ -868,11 +868,11 @@
     // Ranking per company (each company has its own card, so a screenshot of one never shows the other). Rate-based rankings only count people with at least MIN answered results / sent results.
     var MIN = 5; var by = state.rankBy || 'released';
     function pv(x) { // [eligible, value where bigger is better]
-      var a = x.a; var dec = a.accepted + a.rejected;
+      var a = x.a; var dec = a.accepted + a.rejected; var base = Math.max(0, a.released - (a.bounced || 0) - (a.waiting_for_company || 0));   // owner, 19 Dec: rates count every result that reached the client, so people whose clients never answer no longer show 100%
       if (by === 'released') return [true, a.released];
       if (by === 'accepted') return [true, a.accepted];
-      if (by === 'rate') return [dec >= MIN, dec ? a.accepted / dec : 0];
-      if (by === 'rejlow') return [dec >= MIN, dec ? -(a.rejected / dec) : 0];
+      if (by === 'rate') return [base >= MIN, base ? a.accepted / base : 0];
+      if (by === 'rejlow') return [base >= MIN, base ? -(a.rejected / base) : 0];
       if (by === 'fast') return [dec >= MIN && a.avg_answer_hours !== null && a.avg_answer_hours !== undefined, -(a.avg_answer_hours || 0)];
       return [a.released >= MIN, -a.ignored];   // fewest ignored
     }
@@ -883,20 +883,20 @@
       var rank = 0, prev = null, pos = 0;
       list.forEach(function (x) { pos += 1; if (!x.ok) { x.rank = null; return; } if (prev === null || x.v !== prev) rank = pos; prev = x.v; x.rank = rank; });
       var rows = list.map(function (x) {
-        var a = x.a; var decided = x.dec; var medal = x.rank === 1 ? ' \u{1F947}' : x.rank === 2 ? ' \u{1F948}' : x.rank === 3 ? ' \u{1F949}' : '';
+        var a = x.a; var decided = x.dec; var reach = Math.max(0, a.released - (a.bounced || 0) - (a.waiting_for_company || 0)); var medal = x.rank === 1 ? ' \u{1F947}' : x.rank === 2 ? ' \u{1F948}' : x.rank === 3 ? ' \u{1F949}' : '';
         var nums = [a.released, a.delivered, a.opened, a.accepted, a.rejected, a.released - decided - a.bounced - a.waiting_for_company - a.ignored, a.ignored];
         return h('tr', { class: x.rank && x.rank <= 3 ? 'top' + x.rank : '' },
           h('td', { class: 'rank', text: x.rank ? x.rank + medal : '-', title: x.rank ? '' : 'Not ranked: fewer than ' + MIN + ' results for this ranking' }),
           h('td', null, a.advisor_name || (a.advisor_ref ? 'Name not yet received' : 'No counselor on record'), a.no_results_yet && !a.released ? h('span', { class: 'chip', text: 'No result sent yet' + (a.interviews ? ' - ' + a.interviews + ' interview' + (a.interviews === 1 ? '' : 's') : ''), title: 'Listed so every ' + (co === 'RGAB' ? 'counselor' : 'advisor') + ' is visible, also new staff' }) : null),
           h('td', { text: a.interviews_done === undefined ? '-' : String(a.interviews_done), title: 'Interviews held in this period' }), h('td', { text: a.waiting === undefined || a.waiting === null ? '-' : String(a.waiting), title: a.waiting === undefined || a.waiting === null ? 'Not known: ' + co + ' sends its own result e-mails and does not tell the Command Center before sending' : 'Approved, result e-mail not released yet' }),
           nums.map(function (n) { return h('td', { text: String(n) }); }),
-          h('td', { text: rate(a.delivered, a.released) }), h('td', { text: rate(a.accepted, decided) + (decided ? ' (of ' + decided + ')' : '') }), h('td', { text: rate(a.rejected, decided) }),
+          h('td', { text: rate(a.delivered, a.released) }), h('td', { text: rate(a.accepted, reach) + (reach ? ' (' + a.accepted + ' of ' + reach + ')' : ''), title: 'Accepted divided by every result that reached the client, answered or not.' }), h('td', { text: rate(a.rejected, reach), title: 'Rejected divided by every result that reached the client.' }),
           h('td', { text: a.avg_answer_hours === null || a.avg_answer_hours === undefined ? 'N/A' : a.avg_answer_hours + ' h' }));
       });
       var what = co === 'RGAB' ? 'counselor' : 'advisor'; var basis = (RANKS.filter(function (o) { return o[0] === by; })[0] || RANKS[0])[1];
       return h('div', { class: 'card scroll-x rankcard brand-' + co },
         h('h2', null, companyBadge(co), ' ' + co + ' - ' + what + ' ranking'),
-        h('p', { class: 'note', text: 'Ranked by: ' + basis + '. Period: ' + resRange()[0] + ' to ' + addDays(resRange()[1], -1) + ' (Dubai). Rates use the answered results shown in brackets; "-" = not ranked (fewer than ' + MIN + ' for this ranking).' }),
+        h('p', { class: 'note', text: 'Ranked by: ' + basis + '. Period: ' + resRange()[0] + ' to ' + addDays(resRange()[1], -1) + ' (Dubai). Acceptance and rejection rates count every result that reached the client (accepted of all, not only of those who answered). "Sent" counts results released in the period, including interviews held earlier, so it can be higher than "Interviews held". "Opened" is what the company mail service reports and may be over-counted. Ignored = no answer after 7 days; "-" = not ranked (fewer than ' + MIN + ' for this ranking).' }),
         rows.length ? h('table', null, h('thead', null, h('tr', null, ['#', co === 'RGAB' ? 'Counselor' : 'Advisor', 'Interviews held', 'Waiting to send', 'Sent', 'Delivered', 'Opened', 'Accepted', 'Rejected', 'Pending', 'Ignored', 'Delivery rate', 'Acceptance rate', 'Rejection rate', 'Avg answer time'].map(function (x) { return h('th', { text: x }); }))), h('tbody', null, rows))
           : h('p', { class: 'note', text: 'No results were sent in this period.' }));
     }
