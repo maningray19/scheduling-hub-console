@@ -968,3 +968,5 @@ details.acct > summary::-webkit-details-marker { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .hometile, .sendrow, .pips li, .allclear .tick { animation: none !important; transition: none !important; } }
 @media (max-width: 700px) { .homegrid { grid-template-columns: repeat(2, 1fr); } .hometile .num { font-size: 32px; } .hometile { min-height: 100px; } }
+/* phone dark mode: the tiles are white, so their text must be dark (owner screenshot, 19 Dec) */
+.hometile { color: #11202a; } .hometile .num { color: #11202a; } .hometile .lbl { color: #44565c; } .hometile .go { color: #0a6f73; }
