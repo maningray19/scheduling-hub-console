@@ -3189,9 +3189,13 @@
       stepBox(6, 'Release the result', st.rank >= 3 ? release.text : 'Opens when the ' + adv + ' has confirmed.')];
     var notYet = now === 0 && Date.parse(b.start) > Date.now();
     boxes.forEach(function (bx, i) { stepSet(bx, done[i] ? 'done' : i === now && !notYet && (i !== 5 || release.ready) ? 'now' : 'wait', i === 0 && notYet ? 'Not yet. The interview is on ' + localDate(b.start) + ' at ' + localTime(b.start) + ' (Dubai). The choices appear then.' : i === 5 && now === 5 ? release.text : 'Finish step ' + (now + 1) + ' first.'); card.appendChild(bx); });
-    function toButton(i, action, label) { boxes[i].appendChild(h('button', { class: 'btn', type: 'button', text: label, onclick: function () { var x = document.querySelector('.drawer [data-action="' + action + '"]') || document.querySelector('.drawer #' + action); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; } })); }
+    function toButton(i, action, label) { var me = h('button', { class: 'btn', type: 'button', text: label, onclick: function () {
+      var x = document.querySelector('.drawer [data-action="' + action + '"]') || document.querySelector('.drawer #' + action); if (x && !x.disabled) { x.click(); return; }
+      if (me.disabled) return; me.disabled = true; me.textContent = 'Working...'; msg.className = 'note'; msg.textContent = 'Sending. Please wait, this can take up to 30 seconds.';
+      api('POST', '/ui/api/booking/' + b.id + '/action', { action: action }).then(function () { return refreshAll(); }).then(function () { openDrawer(b.id); }).catch(function (e) { me.disabled = false; me.textContent = label; msg.className = 'err'; msg.textContent = friendlyError(e, b); });
+    } }); boxes[i].appendChild(me); }
     if (now === 0 && !notYet) {
-      var press = function (action) { var x = document.querySelector('.drawer [data-action="' + action + '"]'); if (x && !x.disabled) x.click(); else msg.textContent = 'This button is not ready yet. Wait a few seconds and try again.'; };
+      var press = function (action) { var x = document.querySelector('.drawer [data-action="' + action + '"]'); if (x && !x.disabled) { x.click(); return; } msg.className = 'note'; msg.textContent = 'Sending...'; api('POST', '/ui/api/booking/' + b.id + '/action', action === 'mark_not_completed' ? { action: action, params: { disposition_code: 'client_disconnected_no_rejoin' }, note: INCOMPLETE_EXPLANATION } : { action: action }).then(function () { return refreshAll(); }).then(function () { openDrawer(b.id); }).catch(function (e) { msg.className = 'err'; msg.textContent = friendlyError(e, b); }); };
       var started = function () { if (Date.parse(b.start) <= Date.now()) return true; msg.textContent = 'The interview time has not started yet.'; return false; };
       boxes[0].appendChild(h('div', { class: 'outcomes' },
         h('button', { class: 'btn', type: 'button', id: 'step-completed', text: 'It took place: mark completed', onclick: function () { if (started()) press('complete_interview'); } }),
