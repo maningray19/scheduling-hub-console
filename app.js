@@ -2404,11 +2404,20 @@
   function wcUtc(min) { var a = Math.abs(min); return 'UTC' + (min < 0 ? '-' : '+') + (Math.floor(a / 60) < 10 ? '0' : '') + Math.floor(a / 60) + ':' + (a % 60 < 10 ? '0' : '') + (a % 60); }
   // owner, 19 Dec: the top strip shows the countries the clients applied to most (from the interviews on the list), not a fixed list of cities
   function topClockIds() {
+    if (!state.topAsked && state.user && !limited() && (state.user.role === 'facilitator' || state.user.role === 'approver')) { state.topAsked = true; loadTopCountries(); }
     if (!state.wide && !state.wideAsked && !limited() && typeof loadWide === 'function') { state.wideAsked = true; loadWide(); }   // the list arrives a moment later and the strip is redrawn
-    var cnt = {}; (state.wide || []).forEach(function (i) { var c = i.details && i.details.country_applied; if (c) { c = String(c).trim().toLowerCase(); cnt[c] = (cnt[c] || 0) + 1; } });
+    var cnt = {}; if (state.topCountries) Object.keys(state.topCountries).forEach(function (k) { cnt[k.toLowerCase()] = state.topCountries[k]; });
+    if (!Object.keys(cnt).length) (state.wide || []).forEach(function (i) { var c = i.details && i.details.country_applied; if (c) { c = String(c).trim().toLowerCase(); cnt[c] = (cnt[c] || 0) + 1; } });
     var ids = []; var n = {}; Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).forEach(function (c) { if (ids.length >= 7) return; var p = WC_ALL.filter(function (x) { return x.country.toLowerCase() === c && x.id !== 'ae-dubai'; })[0]; if (p) { ids.push(p.id); n[p.id] = cnt[c]; } });
     try { if (ids.length) window.localStorage.setItem('pic_wc_top', JSON.stringify({ ids: ids, n: n })); else { var v = JSON.parse(window.localStorage.getItem('pic_wc_top') || 'null'); if (v && Array.isArray(v.ids) && v.ids.length) { v.ids.forEach(function (id) { if (wcPlace(id)) { ids.push(id); n[id] = (v.n || {})[id]; } }); } } } catch (e) { /* not kept */ }
     return { ids: ids, n: n };
+  }
+  function loadTopCountries() {   // owner, 19 Dec: Core keeps the country each client applied to; the strip uses the last 120 days of interviews
+    var to = isoStart(addDays(todayDubai(), 1)).slice(0, 10), from = isoStart(addDays(todayDubai(), -120)).slice(0, 10);
+    api('GET', '/ui/api/report-interviews?from=' + from + '&to=' + to + '&group=month').then(function (x) {
+      var t = {}; ((x && x.by_country) || []).forEach(function (r) { var c = String(r.country || '').trim(); if (!c || /^not recorded$/i.test(c)) return; t[c] = (t[c] || 0) + (Number(r.total) || 0); });
+      if (Object.keys(t).length) { state.topCountries = t; updateTopClocks(); }
+    }).catch(function () { /* the strip keeps what it had */ });
   }
   function updateTopClocks() {   // the strip is redrawn when the interview list arrives, so the most-applied countries show without a reload
     try { var old = document.querySelector('header.topbar .worldclock'); if (old && !limited()) old.replaceWith(worldClock()); } catch (e) { /* the next full draw fixes it */ }
