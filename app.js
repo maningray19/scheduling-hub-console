@@ -806,7 +806,7 @@
     win.appendChild(h('span', { class: 'note', text: rg[0] + (addDays(rg[1], -1) !== rg[0] ? ' to ' + addDays(rg[1], -1) : '') + ' (Dubai)' }));
     var bar = h('div', { class: 'toolbar' }, win, companyFilter(), h('button', { class: 'btn secondary', type: 'button', text: 'Refresh', onclick: function () { refreshTab(); } }),
       h('button', { class: 'btn secondary', type: 'button', text: 'Download sent items (CSV)', onclick: exportSent }), h('button', { class: 'btn secondary', type: 'button', text: 'Download ranking (CSV)', onclick: exportRanking }));
-    if (!r) return h('div', null, bar, state.error ? h('p', { class: 'err', text: state.error }) : h('p', { class: 'note', text: 'Loading...' }));
+    if (!r || !r.counts || !r.pipeline) return h('div', null, bar, state.error ? h('p', { class: 'err', text: state.error }) : h('p', { class: 'note', text: 'Loading...' }));
     var c = r.counts, p = r.pipeline;
     function pct(n) { return c.released ? Math.round(100 * n / c.released) + '% of sent' : ''; }
     function tile(cls, num, lbl, sub) { return h('div', { class: 'stat ' + cls }, h('span', { class: 'num', text: String(num) }), h('span', { class: 'lbl', text: lbl }), sub ? h('span', { class: 'note', text: sub }) : null); }
@@ -3707,13 +3707,20 @@
     else { if (!rows.length) card.appendChild(h('p', { class: 'note', text: 'Nothing here.' })); WORK_DRAW[w.part](card, rows, w); }
     return h('div', null, parts, w.error ? h('p', { class: 'err', role: 'alert', text: w.error }) : null, w.said ? h('p', { class: 'note ok', role: 'status', text: w.said }) : null, card);
   }
+  function pageFail(ex) {   // owner, 19 Dec: a page that cannot be drawn must say so and offer a way out, never a blank screen
+    try { console.error('page draw failed', ex && ex.stack || ex); } catch (e) { /* ignore */ }
+    return h('div', { class: 'card', role: 'alert' }, h('h2', { text: 'This page could not be shown' }), h('p', { class: 'note', text: 'The information is probably still loading or one part of it is missing. Nothing was changed.' }),
+      h('ol', { class: 'fixsteps' }, h('li', { text: 'Press "Try again".' }), h('li', { text: 'If it is still empty, press Menu, then "Refresh the page".' }), h('li', { text: 'If it keeps happening, press "Copy error details" and send it to the Super Admin in the group chat.' })),
+      h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', text: 'Try again', onclick: function () { refreshTab(); } }),
+        h('button', { class: 'btn secondary', type: 'button', text: 'Copy error details', onclick: function (ev) { var d = 'Command Center page error | ' + state.tab + ' | ' + String(ex && ex.message || ex).slice(0, 200); try { navigator.clipboard.writeText(d).then(function () { ev.target.textContent = 'Copied'; }, function () { window.prompt('Copy this:', d); }); } catch (x) { window.prompt('Copy this:', d); } } })));
+  }
   function renderMain() {
     var m = document.getElementById('main'); if (!m) return;
     document.body.classList.toggle('splitview', !!state.drawer && !limited());   // wide screens: list on the left, details on the right
     if (limited()) { if (iv.items === null) { if (!ivGuideSeen() && !iv.guideShown) { iv.page = 'guide'; iv.guideShown = true; } ivLoad(); } if (!(iv.id && document.getElementById('ivw'))) ivRender(); updateNoticesUi(); return; }   // D-68: the interviewer has his own screens; a background refresh never rebuilds the workspace he is typing in
     if (state.tab === 'tutorials' && !state.forceRender) { var pv = m.querySelector('video'); if (pv && !pv.paused && !pv.ended) { updateNoticesUi(); return; } }
     m.textContent = '';
-    var body = state.tab === 'today' ? todayTab() : state.tab === 'send' ? sendTab() : state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : state.tab === 'work' ? workTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'followups' ? followupsTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab();
+    var body; try { body = state.tab === 'today' ? todayTab() : state.tab === 'send' ? sendTab() : state.tab === 'calendar' ? calendarTab() : state.tab === 'queues' ? queuesTab() : state.tab === 'work' ? workTab() : (state.tab === 'confirmations' || state.tab === 'offers') ? listsTab(state.tab) : state.tab === 'notices' ? noticesTab() : state.tab === 'results' ? resultsTab() : state.tab === 'conflicts' ? conflictsTab() : state.tab === 'scores' ? scoresTab() : state.tab === 'followups' ? followupsTab() : state.tab === 'exceptions' ? exceptionsTab() : state.tab === 'interviews' ? interviewReportTab() : state.tab === 'duplicates' ? duplicatesTab() : state.tab === 'acceptance' ? acceptanceTab() : state.tab === 'worldclock' ? worldClockTab() : state.tab === 'availability' ? availabilityTab() : state.tab === 'links' ? linksTab() : state.tab === 'tutorials' ? tutorialsTab() : managementTab(); } catch (ex) { body = pageFail(ex); }
     if (PAGE_HELP[state.tab]) body = h('div', null, pageHelp(state.tab), body);
     var gk = state.user && !limited() ? groupOf(state.tab) : null;
     if (gk) {

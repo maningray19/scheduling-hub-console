@@ -970,3 +970,16 @@ details.acct > summary::-webkit-details-marker { display: none; }
 @media (max-width: 700px) { .homegrid { grid-template-columns: repeat(2, 1fr); } .hometile .num { font-size: 32px; } .hometile { min-height: 100px; } }
 /* phone dark mode: the tiles are white, so their text must be dark (owner screenshot, 19 Dec) */
 .hometile { color: #11202a; } .hometile .num { color: #11202a; } .hometile .lbl { color: #44565c; } .hometile .go { color: #0a6f73; }
+
+/* ---- dark mode for the screens added on 15-19 Dec: they had white backgrounds with pale text (owner phone screenshots, 19 Dec) ---- */
+@media (prefers-color-scheme: dark) {
+  .sctile, .sendrow, .subtab, .hometile { background: var(--panel); color: var(--fg); }
+  .subtab { border-color: var(--line); }
+  .sctile.on { background: var(--panel2); }
+  .sendrow.now { background: var(--panel2); }
+  .sendrow.sentdone { background: #12382c; }
+  .hometile .num { color: var(--fg); } .hometile .lbl { color: var(--muted); } .hometile .go { color: var(--brand); }
+  .pips li { background: var(--panel2); color: var(--muted); } .pips li.pdone { background: #12382c; color: #8be0b8; }
+  .stepno.now { color: var(--brand); } .stepno.wait { color: var(--muted); }
+  .sendmsg.ok { color: #6ee7a8; }
+}
