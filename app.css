@@ -1002,3 +1002,5 @@ details.acct > summary::-webkit-details-marker { display: none; }
 .autonote.done{background:#e6f6ec;border-color:#a9dcba}.autonote.hold{background:#fff4dc;border-color:#f0d58c}
 .autonote .btn{margin-left:8px;padding:4px 10px;min-height:0}
 .autocard summary{cursor:pointer;font-weight:700}.autosw{display:block;margin:10px 0}.autosw .note{display:block;margin-left:24px}
+
+.scscore small { color: inherit; font-weight: 700; }
