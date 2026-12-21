@@ -1010,3 +1010,7 @@ details.acct > summary::-webkit-details-marker { display: none; }
 .topbar .acct-panel .btn.secondary.acct-item:hover { background: #eef2fb; }
 .topbar .acct-panel .btn.secondary.acct-out { color: #b42318; font-weight: 700; }
 .topbar .acct-panel .btn.secondary.acct-item.hint, .topbar .acct-panel #tour-btn.hint { color: #0b6bcb; }
+
+/* 21 Dec: system notes were light text on a light box */
+.autonote,.autonote.done,.autonote.hold{color:#141a2e !important}
+.autonote *{color:inherit}
