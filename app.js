@@ -2142,6 +2142,7 @@
         act('Send to ' + adv + ' for confirmation', 'request_advisor_confirmation', done && b.assessment_status === 'submitted'),
         h('button', { class: 'btn' + (resultReleaseState(b, dr).ready ? ' next' : ' locked'), type: 'button', id: 'release-btn', text: 'Release result', disabled: !resultReleaseState(b, dr).ready, title: resultReleaseState(b, dr).text, onclick: function () { confirmRelease(b, msg); } })));
       box.appendChild(flagsCard(b, dr, adv, msg));
+      if (b.company === 'RGOS' && !isHistory(b)) box.appendChild(salaryCard(b, msg));
     } else box.appendChild(h('p', { class: 'note', text: 'Read-only access (' + state.user.role + ').' }));
     var trk = trackingCard(b); if (trk && !isHistory(b)) box.appendChild(trk);
     if (!isHistory(b)) box.appendChild(h('div', { class: 'actions' }, h('button', { class: 'btn secondary', type: 'button', id: 'preview-btn', text: 'Preview assessment form (' + b.company + ' branding)', onclick: function () { showPreview(b, msg); } })));
@@ -2301,6 +2302,14 @@
       })));
   }
   // 5 and 7: tell the company the interview is on now; ask it to verify a client another way when the client cannot attend the Zoom interview
+  function salaryCard(b, msg) {   // owner, 21 Dec: the advisor asks for a salary correction; the facilitator sets the monthly salary with a reason (RGOS keeps the value and the history)
+    var amt = h('input', { type: 'number', min: '1', max: '100000', step: '0.01', 'aria-label': 'Monthly salary in EUR', placeholder: 'Monthly salary, e.g. 2900' });
+    var why = h('input', { type: 'text', maxlength: '200', 'aria-label': 'Reason', value: 'adviser correction' });
+    var out = h('p', { class: 'note', role: 'status' });
+    return h('details', { class: 'card salarycard' }, h('summary', { text: 'Correct the salary (when the advisor asks)' }),
+      h('p', { class: 'note', text: 'Use this only when the advisor asks for a different salary. Type the new MONTHLY salary in EUR and a reason. The hourly rate is worked out by the company. The old and new values are kept in the history.' }),
+      h('div', { class: 'ivsubmit' }, amt, why, h('button', { class: 'btn', type: 'button', id: 'salary-save', text: 'Save the salary', onclick: function () { var v = Number(amt.value); if (!(v > 0)) { out.textContent = 'Enter the monthly salary.'; return; } if (!window.confirm('Set the monthly salary to ' + v + ' EUR for this client? Reason: ' + why.value)) return; var btn = this; btn.disabled = true; out.textContent = 'Saving...'; api('POST', '/ui/api/booking/' + b.id + '/salary', { monthly_salary: v, reason: why.value }).then(function (r) { out.textContent = 'Saved: ' + (r.monthly_salary || v) + ' EUR a month' + (r.hourly_rate ? ', ' + r.hourly_rate + ' an hour' : '') + '. Now press Submit assessment and send it to the advisor again.'; toast('Salary saved.', 'ok'); btn.disabled = false; }).catch(function (e) { btn.disabled = false; out.textContent = friendlyError(e, b); }); } })), out);
+  }
   function flagsCard(b, dr, adv, msg) {
     var now = Date.now(); var s = Date.parse(b.start); var e = Date.parse(b.end); var evs = b.events || [];
     var lastLive = null; var mvOpen = false; var mvDone = null;
