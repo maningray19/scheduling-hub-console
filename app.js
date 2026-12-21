@@ -2435,9 +2435,9 @@
       if (rt && rt.options && rt.options.length) {
         var lab = function (n) { return n < 24 ? n + ' hours' : n === 24 ? '24 hours (1 day, standard)' : n % 24 === 0 ? (n / 24) + ' days' : n + ' hours'; };
         pick = h('select', { id: 'release-hours', 'aria-label': 'Send the result to the client after' }, rt.options.map(function (n) { return h('option', { value: String(n), text: lab(n), selected: n === rt.default }); }));
-        nowBox = canSendNow(b.company) && (rt.send_now || state.user.role === 'facilitator') ? h('input', { type: 'checkbox', id: 'release-now', onchange: function (e) { pick.disabled = e.target.checked; } }) : null;
+        nowBox = canSendNow(b.company) && (rt.send_now || state.user.role === 'facilitator') ? h('input', { type: 'checkbox', id: 'release-now', style: 'width:30px;height:30px;flex:none;', onchange: function (e) { pick.disabled = e.target.checked; } }) : null;
         timing = h('div', { class: 'card' }, h('label', { for: 'release-hours', text: 'Send the result e-mail to the client after: ' }), pick, h('p', { class: 'note', text: 'The standard is 24 hours. The shortest is 3 hours and the longest is 5 days.' }),
-          nowBox ? h('label', null, nowBox, ' Send now (' + (state.user.role === 'approver' ? 'super admin' : 'allowed for you by the Super Admin') + ')') : null);
+          nowBox ? h('div', { style: 'margin-top:14px;padding:14px;border:3px solid #b45309;background:#fff7ed;border-radius:10px;' }, h('label', { style: 'display:flex;gap:12px;align-items:center;font-size:1.15em;font-weight:700;cursor:pointer;' }, nowBox, h('span', { text: 'SEND NOW: the client gets the e-mail right away' })), h('p', { class: 'note', style: 'margin:8px 0 0 0;', text: state.user.role === 'approver' ? 'Tick this box, then press Yes, release.' : 'Tick this box, press Yes, release, then write the reason when asked. Allowed for you by the Super Admin.' })) : null);
       }
       var dlg = h('dialog', { id: 'release-dialog' }, h('h3', { text: 'Release this result in ' + p.company + ' branding?' }), previewBlock(p), recBtn, dupNote, timing,
         h('p', { text: 'Release asks ' + p.company + ' to process this result using its own checks and sending schedule. A recorded release does not prove the e-mail was sent or delivered. Recipient, template and branding are validated by that company.' }),
