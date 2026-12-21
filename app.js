@@ -575,6 +575,7 @@
   }
   // ---- owner, 19 Dec (D-86): automations. A passed result (75 or more) is sent to the company AND the advisor/counselor is asked to confirm, by the system, N minutes after the interviewer submits. Hold stops it. All OFF until the Super Admin switches them on.
   var autoTimer = null; var autoBusy = false;
+  function canSendNow() { return !!(state.user && (state.user.role === 'approver' || (state.user.role === 'facilitator' && state.auto && state.auto.due && state.auto.due.facilitator_send_now === true))); }   // owner, 21 Dec: the Super Admin can switch Send now on for the facilitator
   function autoDue(id) { var d = state.auto && state.auto.due; return d ? (d.step1 || []).filter(function (x) { return x.booking_id === id; })[0] : null; }
   function autoDone(id) { var d = state.auto && state.auto.due; return d ? (d.done || []).filter(function (x) { return x.booking_id === id; })[0] : null; }
   function autoRelDue(id) { var r = state.auto && state.auto.due && state.auto.due.release; return r && r.enabled ? (r.items || []).filter(function (x) { return x.booking_id === id; })[0] : null; }
@@ -625,6 +626,7 @@
     var sel = function (key, val, opts, label) { var e = h('select', { onchange: function (ev) { save(key, parseInt(ev.target.value, 10)); } }, opts.map(function (o) { return h('option', { value: String(o[0]), selected: o[0] === val, text: o[1] }); })); return h('label', { class: 'autosw' }, label + ' ', e); };
     box.appendChild(sel('auto_release_minutes', s.release_minutes, [[2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '60 minutes']], 'Wait after the advisor/counselor confirms:'));
     box.appendChild(sel('auto_release_send_hours', s.release_send_hours, [[0, 'send now (RGOS only)'], [3, '3 hours'], [6, '6 hours'], [12, '12 hours'], [24, '24 hours (standard)'], [48, '48 hours']], 'Client e-mail goes out after:'));
+    box.appendChild(sw('Allow the facilitator (Aira) to use Send now on a release', 'facilitator_send_now', s.facilitator_send_now, 'OFF by default. The company must accept it too. The advisor/counselor confirmation and the 75 pass mark still apply.'));
     box.appendChild(sw('Alert me when a result waits too long for release', 'auto_remind_enabled', s.remind_enabled, 'After ' + s.remind_hours + ' hours. An alert to you only, no message to any company.'));
     box.appendChild(sw('Evening summary in Notices', 'auto_digest_enabled', s.digest_enabled, 'Once a day at ' + s.digest_hour + ':00 Dubai, posted when you are signed in.'));
     return box;
@@ -1317,7 +1319,7 @@
         mail.scheduled_for && !isNaN(Date.parse(mail.scheduled_for)) ? h('p', { text: 'Scheduled for ' + localDate(mail.scheduled_for) + ' at ' + localTime(mail.scheduled_for) + ' Dubai time.' }) : null,
         h('p', { class: 'note', text: 'Release hands the result to ' + b.company + '. A scheduled result has not been sent yet. Check Results sent for the company\'s sending and delivery reports.' })) : null,
       !sending.length ? h('p', { class: 'note', text: b.company + ' is not offering a change to the sending schedule for this interview and account right now.' }) : h('h4', { text: 'Sending controls' }),
-      (typeof state !== 'undefined' && state.user && state.user.role === 'approver' && b.company === 'RGOS' && mail && mail.scheduled_for && Date.parse(mail.scheduled_for) > Date.now() - 600000 && !/sent|deliver|bounce/i.test(String(mail.state || ''))) ? h('div', { class: 'actions' }, h('button', { class: 'btn bigbtn', type: 'button', id: 'send-queued-now', text: 'Send the e-mail now (Super Admin)', onclick: function (ev) {
+      (typeof state !== 'undefined' && state.user && canSendNow() && b.company === 'RGOS' && mail && mail.scheduled_for && Date.parse(mail.scheduled_for) > Date.now() - 600000 && !/sent|deliver|bounce/i.test(String(mail.state || ''))) ? h('div', { class: 'actions' }, h('button', { class: 'btn bigbtn', type: 'button', id: 'send-queued-now', text: 'Send the e-mail now (Super Admin)', onclick: function (ev) {
         if (!window.confirm('Send the result e-mail to the client now? It goes once, to the address already on file.')) return; var bt = ev.currentTarget; bt.disabled = true; msg.className = 'note'; msg.textContent = 'Sending now...';
         api('POST', '/ui/api/booking/' + b.id + '/release', { send_now: true }).then(function () { msg.className = 'ok'; msg.textContent = 'Done: the company moved the e-mail to now. It is reported as sent here when the company confirms.'; return refreshAll(); }).then(function () { openDrawer(b.id); }).catch(function (x) { bt.disabled = false; msg.className = 'err'; msg.textContent = friendlyError(x, b); });
       } })) : null,
@@ -2431,9 +2433,9 @@
       if (rt && rt.options && rt.options.length) {
         var lab = function (n) { return n < 24 ? n + ' hours' : n === 24 ? '24 hours (1 day, standard)' : n % 24 === 0 ? (n / 24) + ' days' : n + ' hours'; };
         pick = h('select', { id: 'release-hours', 'aria-label': 'Send the result to the client after' }, rt.options.map(function (n) { return h('option', { value: String(n), text: lab(n), selected: n === rt.default }); }));
-        nowBox = state.user.role === 'approver' && rt.send_now ? h('input', { type: 'checkbox', id: 'release-now', onchange: function (e) { pick.disabled = e.target.checked; } }) : null;
+        nowBox = canSendNow() && rt.send_now ? h('input', { type: 'checkbox', id: 'release-now', onchange: function (e) { pick.disabled = e.target.checked; } }) : null;
         timing = h('div', { class: 'card' }, h('label', { for: 'release-hours', text: 'Send the result e-mail to the client after: ' }), pick, h('p', { class: 'note', text: 'The standard is 24 hours. The shortest is 3 hours and the longest is 5 days.' }),
-          nowBox ? h('label', null, nowBox, ' Send now (super admin only)') : null);
+          nowBox ? h('label', null, nowBox, ' Send now (' + (state.user.role === 'approver' ? 'super admin' : 'allowed for you by the Super Admin') + ')') : null);
       }
       var dlg = h('dialog', { id: 'release-dialog' }, h('h3', { text: 'Release this result in ' + p.company + ' branding?' }), previewBlock(p), recBtn, dupNote, timing,
         h('p', { text: 'Release asks ' + p.company + ' to process this result using its own checks and sending schedule. A recorded release does not prove the e-mail was sent or delivered. Recipient, template and branding are validated by that company.' }),
