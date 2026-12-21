@@ -1004,3 +1004,9 @@ details.acct > summary::-webkit-details-marker { display: none; }
 .autocard summary{cursor:pointer;font-weight:700}.autosw{display:block;margin:10px 0}.autosw .note{display:block;margin-left:24px}
 
 .scscore small { color: inherit; font-weight: 700; }
+
+/* 21 Dec: the top bar's white-on-transparent button style hid the account menu items; win over it */
+.topbar .acct-panel .btn.secondary.acct-item { color: #141a2e; background: #fff; border-color: #dfe5f1; font-weight: 600; }
+.topbar .acct-panel .btn.secondary.acct-item:hover { background: #eef2fb; }
+.topbar .acct-panel .btn.secondary.acct-out { color: #b42318; font-weight: 700; }
+.topbar .acct-panel .btn.secondary.acct-item.hint, .topbar .acct-panel #tour-btn.hint { color: #0b6bcb; }
