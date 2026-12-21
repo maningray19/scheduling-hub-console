@@ -2296,7 +2296,20 @@
     var rcNote = rc && rc.sent ? (Array.isArray(rc.roles) ? 'Sent to: ' + rc.roles.map(function (r) { return ROLE[r] || r; }).join(', ') + '.' : 'The company has not said who was on the e-mail yet.') : '';
     var resends = ev.filter(function (e) { return e.event === 'result_send_requested'; });
     var firstOpen = -1; steps.forEach(function (s, i) { if (!s[1] && firstOpen < 0) firstOpen = i; });
-    return h('div', { class: 'card tracking' }, h('h3', { text: 'Assessment tracking' }),
+    var sum = null;   // owner, 21 Dec: Aira and the Super Admin must see at a glance: sent or not, the wait, when sent, opened, accepted / declined / no answer
+    if (rank >= 5 || at.result_email_sent) {
+      var rel = at.result_released || at.a_released; var sentAt = at.result_email_sent; var HR = 3600000; var lines = [];
+      var plan = rel && (b.company === 'RGOS' || b.company === 'RGAB') ? null : null;
+      lines.push(sentAt ? 'SENT to the client on ' + localDate(sentAt) + ' at ' + localTime(sentAt) + ' (Dubai).' : 'NOT SENT yet. ' + (b.assessment_status === 'released' ? 'It is released and waiting for its send time.' : 'It has not been released.'));
+      if (rel && sentAt) { var hrs = (Date.parse(sentAt) - Date.parse(rel)) / HR; if (isFinite(hrs) && hrs >= 0) lines.push('Waited ' + (hrs < 1 ? Math.max(1, Math.round(hrs * 60)) + ' minutes' : (Math.round(hrs * 10) / 10) + ' hours') + ' between release (' + localDate(rel) + ' ' + localTime(rel) + ') and sending' + (hrs < 1 ? ' (sent right away)' : '') + '.'); }
+      var rsn = ev.filter(function (e) { return e.event === 'result_send_requested' || (e.detail && e.detail.reason && e.detail.send_now); }).pop(); if (rsn && rsn.detail && rsn.detail.reason) lines.push('Sent early by a person. Reason: ' + rsn.detail.reason);
+      if (sentAt) { var ans = at.result_accepted || at.result_rejected; var days = Math.floor((Date.now() - Date.parse(sentAt)) / (24 * HR));
+        lines.push(at.result_email_bounced ? 'BOUNCED: the e-mail did not arrive. Tell the owner.' : at.result_email_delivered ? 'Delivered on ' + localDate(at.result_email_delivered) + ' ' + localTime(at.result_email_delivered) + '.' : 'Delivery not confirmed yet.');
+        lines.push(at.result_opened ? 'OPENED by the client on ' + localDate(at.result_opened) + ' at ' + localTime(at.result_opened) + '.' : 'NOT OPENED yet' + (days >= 1 ? ' (' + days + ' day' + (days === 1 ? '' : 's') + ' since sending)' : '') + '.');
+        lines.push(at.result_accepted ? 'ACCEPTED by the client on ' + localDate(at.result_accepted) + ' at ' + localTime(at.result_accepted) + '.' : at.result_rejected ? 'DECLINED (rejected) by the client on ' + localDate(at.result_rejected) + ' at ' + localTime(at.result_rejected) + '.' : (days >= 3 ? 'IGNORED so far: no answer ' + days + ' days after sending.' : 'No answer from the client yet.')); }
+      sum = h('div', { style: 'padding:12px;border:2px solid #0f766e;background:#f0fdfa;border-radius:10px;margin-bottom:10px;' }, h('strong', { text: 'Result e-mail status' }), h('ul', { style: 'margin:6px 0 0 18px;' }, lines.map(function (t) { return h('li', { text: t }); })));
+    }
+    return h('div', { class: 'card tracking' }, h('h3', { text: 'Assessment tracking' }), sum,
       h('ol', { class: 'trackinglist' }, steps.map(function (s, i) {
         var state2 = s[1] ? 'done' : i === firstOpen ? 'current' : 'waiting';
         return h('li', { class: 'track-' + state2 }, h('strong', { text: (s[1] ? 'Done: ' : i === firstOpen ? 'Now: ' : 'Next: ') + s[0] }), s[2] ? h('span', { class: 'note', text: ' - ' + localDate(s[2]) + ' ' + localTime(s[2]) }) : null,
