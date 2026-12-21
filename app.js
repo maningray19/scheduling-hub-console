@@ -3424,8 +3424,12 @@
       s2.appendChild(h('div', { class: 'ivsubmit' }, src, h('button', { class: 'btn', type: 'button', id: 'video-received', text: 'Tick: video CV received', onclick: function () { send('received', { source: src.value }, this); } })));
     }
     box.appendChild(s2);
-    if (v.received_at) {
-      var s3 = h('div', { class: 'vstep' }, h('strong', { text: '3. Score again after watching the video' })); var draft = dr.videoDraft = dr.videoDraft || { grades: {}, checks: {} }; var grades = {}; var checks = {};
+    if (v.received_at && !v.watched_at) {   // owner, 21 Dec: the system asks first
+      box.appendChild(h('div', { class: 'vstep' }, h('strong', { text: '3. Did you watch the video CV, or did you assess it already?' }), h('p', { class: 'note', text: 'You can score again only after you answer. Your name and the time are recorded.' }),
+        h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', id: 'video-watched', text: 'Yes, I watched the video CV', onclick: function () { send('watched', { kind: 'watched' }, this); } }), h('button', { class: 'btn secondary', type: 'button', id: 'video-assessed', text: 'I already assessed it', onclick: function () { send('watched', { kind: 'assessed' }, this); } }))));
+    }
+    if (v.received_at && v.watched_at) {
+      var s3 = h('div', { class: 'vstep' }, h('strong', { text: '3. Score again (' + (v.watched_kind === 'assessed' ? 'already assessed' : 'video watched') + ' by ' + (v.watched_name || 'staff') + ')' })); var draft = dr.videoDraft = dr.videoDraft || { grades: {}, checks: {} }; var grades = {}; var checks = {};
       var tot = h('p', { class: 'ivtotal' });
       var sum = function () { var t = 0; crit.forEach(function (c) { t += grades[c.id] || 0; }); tot.textContent = 'New total ' + t + ' / ' + max + ': ' + ivResultWord(t, max) + ' (first score ' + v.first_total + ')'; };
       VIDEO_CHECKS.forEach(function (k) { var sel = h('select', { 'aria-label': k[1] }, h('option', { value: '', text: 'Choose' }), h('option', { value: 'good', text: 'Good' }), h('option', { value: 'fair', text: 'Fair' }), h('option', { value: 'weak', text: 'Weak' })); sel.value = draft.checks[k[0]] || (v.checks && v.checks[k[0]]) || ''; checks[k[0]] = sel.value; sel.addEventListener('change', function () { checks[k[0]] = draft.checks[k[0]] = sel.value; }); s3.appendChild(h('div', { class: 'ivcrit' }, h('span', { text: k[1] }), sel)); });
