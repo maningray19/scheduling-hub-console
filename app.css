@@ -1018,3 +1018,4 @@ details.acct > summary::-webkit-details-marker { display: none; }
 /* 22 Dec: the open Menu was drawn under the cards on phones */
 .topbar:has(.acct[open]) { z-index: 200; }
 @media (max-width: 959px) { .topbar:has(.acct[open]) { position: relative; } .topbar .acct-panel { max-height: 70vh; overflow-y: auto; } }
+.zoomurl{word-break:break-all;margin:4px 0}.zoomrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.zoomrow input{flex:1 1 240px;min-width:0}.zoomjoin{grid-column:1/-1;margin:8px 0}.zoomready{display:block;color:var(--brand,#0d9488);font-weight:700}
