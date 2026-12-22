@@ -516,6 +516,7 @@
     var conf = String((i.details || {}).advisor_confirmation || '').toLowerCase();   // owner, 19 Dec: a general 'approved' from the company is NOT the advisor's or counselor's confirmation; while that is still pending nothing can be released
     if (a === 'approved' && conf && conf !== 'confirmed') return { group: 'wait', done: 3, act: 'open', btn: 'Open', text: 'The company shows this result as approved, but the ' + who + ' has NOT confirmed the client details yet (' + conf.replace('_', ' ') + '). Nothing to release until the ' + who + ' confirms. Open it to see the answer.' };
     if (below != null && below < 75 && (a === 'approved' || a === 'awaiting_advisor' || a === 'submitted')) return { group: 'wait', done: 1, act: 'open', btn: 'Open', blocked: true, text: 'BLOCKED: the score is ' + below + ' of 100, below the pass mark of 75. A result below 75 is never sent to the client. Open it: get the video CV, score the interview again so it reaches 75 or more, and confirm the new score.' };
+    var ar = a === 'approved' ? autoRelDue(i.id) : null; if (ar && !ar.held) return { group: 'wait', done: 4, act: 'open', btn: 'Open', text: 'The ' + who + ' confirmed. The system releases this by itself at ' + localTime(ar.due_at) + ' (Dubai). Nothing to press.' };
     if (a === 'approved') return { group: 'now', done: 4, act: 'release', btn: 'Release the result', text: (staged && Number(staged.total) < 75 ? 'BELOW THE PASS MARK (' + staged.total + '). When you press the button you are asked to confirm that the video CV and the client photos or videos are in the Google Drive. ' : '') + 'The ' + who + ' confirmed. Press the button to release the result to the client.' };
     return { group: 'wait', done: done, act: 'open', btn: 'Take over the score', text: 'Waiting for the interviewer\'s score. If the interviewer cannot score, open it and take over.' };
   }
@@ -1179,6 +1180,7 @@
     if (mailAlreadySent(dr)) return { ready: false, text: b.company + ' already reports the result e-mail sent.' };
     if (b.status !== 'completed') return { ready: false, text: 'The interview must be completed before release.' };
     if (b.assessment_status !== 'approved') return { ready: false, text: 'Waiting for ' + who + ' confirmation.' };
+    var auto = autoRelDue(b.id); if (auto && !auto.held) return { ready: false, auto: true, text: 'Automatic. The system releases this result by itself at ' + localTime(auto.due_at) + ' (Dubai). Nothing to click.' };
     var events = b.events || [];
     var waitingAt = 0;
     var answer = null;
@@ -1971,6 +1973,7 @@
     var seed = limited() ? null : (state.items || []).concat(state.wide || []).filter(function (i) { return i.id === id; })[0];   // the calendar already knows the core's facts: show them at once
     var dr = { id: id, loading: !seed }; if (seed) { dr.b = Object.assign({}, seed, { events: seed.events || [] }); dr.seeded = true; } state.drawer = dr; renderMain(); if (!limited()) if (typeof startViewPing === 'function') startViewPing();
     if (seed) { loadDrawerExtras(id, dr.b); loadDupes(id, dr.b); }
+    if (!limited()) autoPoll().then(function () { if (state.drawer === dr) renderMain(); }).catch(function () { /* the minute tick tries again */ });   // the release button must know at once whether the system will do it
     return api('GET', limited() ? '/ui/api/interviewer/interview/' + id : '/ui/api/booking/' + id).then(function (b) {
       if (state.drawer !== dr) return;
       dr.loading = false; dr.seeded = false; dr.b = b; renderMain();
