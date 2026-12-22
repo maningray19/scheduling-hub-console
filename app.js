@@ -134,7 +134,8 @@
   document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'TEXTAREA') fitAll(); }, true);
   document.addEventListener('toggle', fitAll, true); window.addEventListener('resize', fitAll);
   }
-  function resetInterviewerDialog() {
+  function resetInterviewerDialog(only) {
+    var who = { RGOS: 'interview@resideglobal.ae', RGAB: 'interviewer@rgabureau.com' };
     var old = document.getElementById('reset-dialog'); if (old) old.remove();
     var out = h('div'); var msg = h('p', { class: 'err', role: 'alert' });
     var pick = function (co) { both.forEach(function (x) { x.disabled = true; }); msg.textContent = '';
@@ -146,8 +147,8 @@
         out.appendChild(h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', id: 'reset-copy', text: 'Copy message', onclick: copy }), navigator.share ? h('button', { class: 'btn secondary', type: 'button', text: 'Share to WhatsApp', onclick: function () { navigator.share({ text: text }).catch(function () {}); } }) : null));
       }).catch(function (e) { both.forEach(function (x) { x.disabled = false; }); msg.textContent = (e && e.message) || 'The reset did not work. Try again.'; });
     };
-    var both = [['RGOS', 'interview@resideglobal.ae'], ['RGAB', 'interviewer@rgabureau.com']].map(function (c) { return h('button', { class: 'btn', type: 'button', id: 'reset-go-' + c[0], text: 'Reset ' + c[0] + ' interviewer (' + c[1] + ')', onclick: function () { pick(c[0]); } }); });
-    var dlg = h('dialog', { id: 'reset-dialog' }, h('h2', { text: 'Reset interviewer sign-in' }), h('p', { class: 'note', text: 'Use this when the interviewer forgot the password or PIN. He gets a temporary PIN, chooses his own PIN and sets up Google Authenticator again. He is signed out everywhere and his fingerprint or Face ID sign-in is removed.' }), h('div', { class: 'ivsubmit' }, both[0], both[1]), out, msg,
+    var both = [h('button', { class: 'btn', type: 'button', id: 'reset-go-' + only, text: 'Yes, reset the ' + only + ' interviewer', onclick: function () { pick(only); } })];
+    var dlg = h('dialog', { id: 'reset-dialog' }, h('h2', { text: 'Reset ' + only + ' interviewer sign-in' }), h('p', { class: 'note', text: 'Login name: ' + who[only] + '. Only this ' + only + ' account is reset. The other company\'s interviewer is not touched.' }), h('p', { class: 'note', text: 'Use this when the interviewer forgot the password or PIN. He gets a temporary PIN, chooses his own PIN and sets up Google Authenticator again. He is signed out everywhere and his fingerprint or Face ID sign-in is removed.' }), h('div', { class: 'ivsubmit' }, both[0]), out, msg,
       h('div', { class: 'ivsubmit' }, h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } })));
     document.body.appendChild(dlg); dlg.showModal();
   }
@@ -3642,7 +3643,7 @@
     if (limited()) items.push(item('pw-open', 'Change password', function () { state.changingPassword = true; render(); }));
     else items.push(item('tour-btn', 'Tour (two-minute guide)', function () { if (window.PICTour) window.PICTour.start(); }, tourSeen() ? '' : ' hint'));
     if (u.role === 'approver' || u.role === 'interviewer' || u.role === 'facilitator') items.push(item('passkey-btn', limited() ? 'Fingerprint / Face ID' : 'Passkey (fingerprint, Face ID, Windows Hello)', passkeyDialog));
-    if (u.role === 'approver') items.push(item('reset-btn', 'Reset interviewer', resetInterviewerDialog));
+    if (u.role === 'approver') items.push(item('reset-btn', 'Reset RGOS interviewer PIN', function () { resetInterviewerDialog('RGOS'); }), item('reset-btn-rgab', 'Reset RGAB interviewer PIN', function () { resetInterviewerDialog('RGAB'); }));
     items.push(item('reload', '\u21bb Refresh the page', refreshPage));
     items.push(item('logout', 'Sign out', function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); }, ' acct-out'));
     var det = h('details', { class: 'acct' }, h('summary', { class: 'btn secondary', 'aria-label': 'Menu: tour, passkey, refresh, sign out', text: '\u2630 Menu' }), h('div', { class: 'acct-panel', role: 'menu' }, items));

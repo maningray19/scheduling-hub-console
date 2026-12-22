@@ -1014,3 +1014,7 @@ details.acct > summary::-webkit-details-marker { display: none; }
 /* 21 Dec: system notes were light text on a light box */
 .autonote,.autonote.done,.autonote.hold{color:#141a2e !important}
 .autonote *{color:inherit}
+
+/* 22 Dec: the open Menu was drawn under the cards on phones */
+.topbar:has(.acct[open]) { z-index: 200; }
+@media (max-width: 959px) { .topbar:has(.acct[open]) { position: relative; } .topbar .acct-panel { max-height: 70vh; overflow-y: auto; } }
