@@ -137,17 +137,17 @@
   function resetInterviewerDialog() {
     var old = document.getElementById('reset-dialog'); if (old) old.remove();
     var out = h('div'); var msg = h('p', { class: 'err', role: 'alert' });
-    var go = h('button', { class: 'btn', type: 'button', id: 'reset-go', text: 'Reset now', onclick: function () {
-      go.disabled = true; msg.textContent = '';
-      api('POST', '/ui/api/interviewer-reset', {}).then(function (r) {
+    var pick = function (co) { both.forEach(function (x) { x.disabled = true; }); msg.textContent = '';
+      api('POST', '/ui/api/interviewer-reset', { company: co }).then(function (r) {
         var text = ['Hi, your interview account is ready again.', '', '1) Open ' + location.origin, '2) Choose "Login name". In Google Authenticator, first delete any old "Command Center" entry', '3) Login name: ' + r.email, '4) Temporary PIN (type it in the "Password or PIN" box): ' + r.temporary_password, '5) Leave the Authenticator code EMPTY and press Sign in', '6) The next screen sets up Google Authenticator. Then choose your own PIN (at least 6 numbers). Please finish it.', '7) When asked, add your fingerprint or Face ID. Next time just press "Sign in with fingerprint or Face ID".', '', 'After that, always sign in with your PIN and the 6-digit code. Please do not share or screenshot your PIN.'].join('\n');
         var box = h('textarea', { readonly: 'readonly', rows: '13', 'aria-label': 'Message for the interviewer', id: 'reset-text' }); box.value = text;
         var copy = function () { box.select(); (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Copied. Paste it in WhatsApp.', 'ok'); }).catch(function () { msg.textContent = 'Press and hold the message to copy it.'; }); };
-        go.remove(); out.appendChild(h('p', { class: 'note', text: 'Done. This message is shown only once.' })); out.appendChild(box);
+        both.forEach(function (x) { x.remove(); }); out.appendChild(h('p', { class: 'note', text: 'Done. This message is shown only once.' })); out.appendChild(box);
         out.appendChild(h('div', { class: 'ivsubmit' }, h('button', { class: 'btn', type: 'button', id: 'reset-copy', text: 'Copy message', onclick: copy }), navigator.share ? h('button', { class: 'btn secondary', type: 'button', text: 'Share to WhatsApp', onclick: function () { navigator.share({ text: text }).catch(function () {}); } }) : null));
-      }).catch(function (e) { go.disabled = false; msg.textContent = (e && e.message) || 'The reset did not work. Try again.'; });
-    } });
-    var dlg = h('dialog', { id: 'reset-dialog' }, h('h2', { text: 'Reset interviewer sign-in' }), h('p', { class: 'note', text: 'Use this when the interviewer forgot the password or PIN. He gets a temporary PIN, chooses his own PIN and sets up Google Authenticator again. He is signed out everywhere and his fingerprint or Face ID sign-in is removed.' }), go, out, msg,
+      }).catch(function (e) { both.forEach(function (x) { x.disabled = false; }); msg.textContent = (e && e.message) || 'The reset did not work. Try again.'; });
+    };
+    var both = [['RGOS', 'interview@resideglobal.ae'], ['RGAB', 'interviewer@rgabureau.com']].map(function (c) { return h('button', { class: 'btn', type: 'button', id: 'reset-go-' + c[0], text: 'Reset ' + c[0] + ' interviewer (' + c[1] + ')', onclick: function () { pick(c[0]); } }); });
+    var dlg = h('dialog', { id: 'reset-dialog' }, h('h2', { text: 'Reset interviewer sign-in' }), h('p', { class: 'note', text: 'Use this when the interviewer forgot the password or PIN. He gets a temporary PIN, chooses his own PIN and sets up Google Authenticator again. He is signed out everywhere and his fingerprint or Face ID sign-in is removed.' }), h('div', { class: 'ivsubmit' }, both[0], both[1]), out, msg,
       h('div', { class: 'ivsubmit' }, h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } })));
     document.body.appendChild(dlg); dlg.showModal();
   }
