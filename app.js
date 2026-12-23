@@ -4070,17 +4070,18 @@
   }
   function pushSync() { if (!pushCan() || Notification.permission !== 'granted') return; navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) { if (s && window.localStorage.getItem('pic_push') === '1') return pushSave(s); }).catch(function () {}); }
   function pushOff() { if (!pushCan()) return Promise.resolve(); return navigator.serviceWorker.getRegistration().then(function (reg) { return reg && reg.pushManager.getSubscription(); }).then(function (s) { if (!s) return null; return api('POST', '/ui/api/push/unsubscribe', { endpoint: s.endpoint }).catch(function () {}).then(function () { return s.unsubscribe(); }); }).catch(function () {}); }
-  function pushLine() {
+  function pushLine() {   // a bell in the chat header; what happened is said in the line above the message box
     var el = document.getElementById('chat-push'); if (!el) return; el.textContent = '';
     var ios = /iPad|iPhone|iPod/.test(navigator.userAgent); var installed = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-    if (!pushCan()) { el.appendChild(h('p', { class: 'note', text: ios && !installed ? 'For iPhone alerts: press Share in Safari, then "Add to Home Screen", open the app from that icon, and come back here.' : 'This browser cannot show alerts.' })); return; }
-    var on = Notification.permission === 'granted' && window.localStorage.getItem('pic_push') === '1';
-    var msg = h('span', { class: 'note' });
-    el.appendChild(h('button', { class: 'btn secondary', type: 'button', id: 'chat-push-btn', text: on ? 'Phone alerts are ON - turn off' : 'Turn on phone alerts', onclick: function (ev) {
-      ev.target.disabled = true; msg.textContent = '';
-      (on ? pushOff().then(function () { window.localStorage.removeItem('pic_push'); }) : pushOn().then(function () { window.localStorage.setItem('pic_push', '1'); })).then(pushLine, function (e) { ev.target.disabled = false; msg.textContent = ' ' + (e && e.message || 'Not turned on.'); });
+    var can = pushCan(); var on = can && Notification.permission === 'granted' && window.localStorage.getItem('pic_push') === '1';
+    var say = function (t) { var m = document.getElementById('chat-err'); if (m) m.textContent = t; };
+    var label = on ? 'Phone alerts are on. Tap to turn off.' : 'Phone alerts are off. Tap to turn on.';
+    el.appendChild(h('button', { class: 'chatbell', type: 'button', id: 'chat-push-btn', 'aria-label': label, title: label, text: on ? '🔔' : '🔕', onclick: function (ev) {
+      var btn = ev.currentTarget; say('');
+      if (!can) { say(ios && !installed ? 'For iPhone alerts: press Share in Safari, then "Add to Home Screen", open the app from that icon, and come back here.' : 'This browser cannot show alerts.'); return; }
+      btn.disabled = true;
+      (on ? pushOff().then(function () { window.localStorage.removeItem('pic_push'); }) : pushOn().then(function () { window.localStorage.setItem('pic_push', '1'); })).then(function () { pushLine(); say(on ? 'Phone alerts turned off.' : 'Phone alerts turned on.'); setTimeout(function () { say(''); }, 3000); }, function (e) { btn.disabled = false; say(e && e.message || 'Not turned on.'); });
     } }));
-    el.appendChild(msg);
   }
   // ---- attachments
   function chatPick(f) {
@@ -4126,11 +4127,12 @@
     var pick = h('input', { type: 'file', id: 'chat-file', hidden: 'hidden', accept: '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.mp3,.m4a,.ogg,.mp4,.zip' });
     pick.addEventListener('change', function () { chatPick(pick.files && pick.files[0]); pick.value = ''; });
     var err = h('p', { class: 'err', id: 'chat-err', role: 'alert' });
-    var dlg = h('dialog', { id: 'chat-dialog', class: 'chatdlg' },
+    var dlg = h('dialog', { id: 'chat-dialog', class: 'chatdlg', tabindex: '-1' },
       h('div', { class: 'chathead' },
         h('button', { class: 'chatback', type: 'button', 'aria-label': 'Close', title: 'Close', text: '‹', onclick: function () { dlg.close(); } }),
-        h('div', { class: 'chattitle' }, h('h2', { id: 'chat-title', text: 'Team chat' }), h('p', { id: 'chat-members' }))),
-      h('div', { class: 'chatrooms', id: 'chat-rooms' }), h('div', { id: 'chat-push', class: 'chatpush' }), h('div', { class: 'chatlog', id: 'chat-log', 'aria-live': 'polite' }), err,
+        h('div', { class: 'chattitle' }, h('h2', { id: 'chat-title', text: 'Team chat' }), h('p', { id: 'chat-members' })),
+        h('div', { id: 'chat-push' })),
+      h('div', { class: 'chatrooms', id: 'chat-rooms' }), h('div', { class: 'chatlog', id: 'chat-log', 'aria-live': 'polite' }), err,
       h('div', { id: 'chat-emoji', class: 'chatemojis' }), h('div', { id: 'chat-pending' }), pick,
       h('div', { class: 'chatsend' },
         h('div', { class: 'chatpill' },
@@ -4149,7 +4151,7 @@
     dlg.addEventListener('dragover', function (e) { e.preventDefault(); });
     dlg.addEventListener('drop', function (e) { var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; e.preventDefault(); if (f) chatPick(f); });
     dlg.addEventListener('close', function () { dlg.remove(); chatRooms(); });
-    document.body.appendChild(dlg); dlg.showModal(); chat.stamp = ''; pushLine(); chatLoad(true);
+    document.body.appendChild(dlg); dlg.showModal(); dlg.focus(); chat.stamp = ''; pushLine(); chatLoad(true);
   }
   function chatTabs() {
     var el = document.getElementById('chat-rooms'); if (!el) return; el.textContent = '';
@@ -4165,6 +4167,8 @@
     var read = rc.length > 0 && rc.every(function (r) { return r.seen; }); var got = read || (rc.length > 0 && rc.every(function (r) { return r.delivered || r.seen; }));
     return h('span', { class: 'chatticks' + (read ? ' read' : ''), title: read ? 'Read by everyone' : got ? 'Delivered to everyone' : 'Sent', 'aria-label': read ? 'Read' : got ? 'Delivered' : 'Sent', text: got ? '✓✓' : '✓' });
   }
+  // some but not all have read it: say how many, so one tick is not taken for "nobody"
+  function chatSeen(rc) { var n = rc.filter(function (r) { return r.seen; }).length; return n && n < rc.length ? h('span', { class: 'chatseen', text: 'Seen ' + n + '/' + rc.length }) : null; }
   function chatInfo(rc) {
     return h('div', { class: 'chatinfo' }, rc.map(function (r) {
       return h('div', null, h('strong', { text: r.name }), h('span', { text: r.seen ? 'Read' + (r.read ? ' ' + chatWhen(r.read) : '') + (r.delivered && r.delivered !== r.read ? ' · delivered ' + chatWhen(r.delivered) : '') : r.delivered ? 'Delivered ' + chatWhen(r.delivered) : 'Not delivered yet' }));
@@ -4183,7 +4187,7 @@
       who,
       i.file ? chatAttachment(room, i.file) : null,
       i.body ? h('span', { class: 'chattext', text: i.body }) : null,
-      h('span', { class: 'chatmeta' }, h('span', { text: fmt12(i.at) }), i.mine ? chatTicks(rc) : null),
+      h('span', { class: 'chatmeta' }, h('span', { text: fmt12(i.at) }), i.mine ? chatTicks(rc) : null, i.mine ? chatSeen(rc) : null),
       (i.reactions || []).length ? h('div', { class: 'chatfoot' }, i.reactions.map(function (r) { return h('button', { type: 'button', class: 'chatchip' + (r.mine ? ' mine' : ''), title: (r.names || []).join(', '), text: r.emoji + ' ' + r.n, onclick: function () { chatReact(room, i.id, r.emoji); } }); })) : null,
       more);
     function toggle(e) {   // a tap on the message opens react, copy and who read it

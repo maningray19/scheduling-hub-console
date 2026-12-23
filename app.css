@@ -1030,13 +1030,16 @@ details.acct > summary::-webkit-details-marker { display: none; }
 @media (max-width: 640px) { .chatdlg { width: 100vw; height: 100vh; height: 100dvh; margin: 0; border-radius: 0; } }
 .chatdlg p { margin: 0; }
 .chathead { display: flex; align-items: center; gap: 4px; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top)); background: var(--chat-head); color: #fff; }
+.chatdlg .chatback:focus:not(:focus-visible) { outline: 0; }
 .chatdlg .chatback { flex: none; width: 40px; height: 44px; min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; color: #fff; font-size: 34px; line-height: 1; cursor: pointer; }
 .chattitle { min-width: 0; } .chattitle h2 { margin: 0; font-size: 17px; color: #fff; } .chattitle p { font-size: 12px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chatrooms { display: flex; background: var(--chat-head); } .chatrooms[hidden] { display: none; }
 .chatdlg .chattab { flex: 1; min-height: 40px; padding: 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; box-shadow: none; color: #ffffffb3; font: inherit; font-weight: 600; cursor: pointer; }
 .chatdlg .chattab.on { color: #fff; border-bottom-color: #25d366; }
-.chatpush { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; padding: 4px 8px; background: var(--chat-bar); font-size: 12px; } .chatpush:empty { display: none; }
-.chatpush .btn { min-height: 30px; padding: 4px 12px; font-size: 12px; } .chatpush p, .chatpush span { font-size: 12px; }
+.chatdlg:focus { outline: 0; }
+.chattitle { flex: 1; padding-left: 4px; }
+.chatdlg .chatbell { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; font-size: 20px; cursor: pointer; }
+.chatseen { font-weight: 600; }
 .chatlog { flex: 1; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 12px; }
 .chatday { align-self: center; flex: none; margin: 8px 0 6px !important; padding: 3px 12px; border-radius: 8px; background: var(--chat-in); color: var(--chat-soft); font-size: 12px; box-shadow: 0 1px 1px #0003; }
 .chatmsg { flex: none; max-width: 82%; align-self: flex-start; padding: 6px 9px 5px; border-radius: 10px; background: var(--chat-in); box-shadow: 0 1px 1px #0003; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; cursor: pointer; }
