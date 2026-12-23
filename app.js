@@ -509,7 +509,7 @@
     var rank = { none: 0, draft: 0, submitted: 2, awaiting_advisor: 3, approved: 4, released: 5 }[a] || 0;
     var done = rank >= 4 ? rank : rank >= 2 ? 3 : staged ? 2 : i.status === 'completed' ? 1 : 0;
     if (i.status === 'confirmed') return { group: 'now', done: 0, act: 'open', btn: 'Mark what happened', text: 'The interview time has passed. Open it and press "It took place" or "Client did not attend".' };
-    if (hold) return { group: 'wait', done: 1, act: 'open', btn: 'Open', text: 'Below the pass mark (' + hold.total + '). Waiting for the video CV review before anything is sent.' };
+    if (hold) return { group: 'wait', done: 1, act: 'open', btn: 'Open', text: 'Below the pass mark (' + hold.total + '). Waiting for the video CV review before anything is sent.' + (hold.stage === 'waiting' && hold.last_date ? ' Last date for the video CV: ' + scDay(hold.last_date + 'T08:00:00Z') + (hold.extended ? ' (7 extra days asked).' : '.') : '') };
     if (staged && rank < 2) return { group: 'now', done: 2, act: 'submit', btn: 'Submit and ask the ' + who + ' to confirm', text: 'The interviewer scored ' + staged.total + '. Press the button: it sends the score to ' + i.company + ' and asks the ' + who + ' to confirm.' };
     if (a === 'submitted') return { group: 'now', done: 3, act: 'advisor', btn: 'Ask the ' + who + ' to confirm', text: 'The score is with ' + i.company + '. Now ask the ' + who + ' to confirm the details.' };
     if (a === 'awaiting_advisor') return { group: 'wait', done: 3, act: 'open', btn: 'Open', text: 'Waiting for the ' + who + ' to confirm. Nothing for you to press yet.' };
@@ -3621,7 +3621,7 @@
         sec.appendChild(h('div', { class: 'scrow' },
           h('span', { class: 'scwhen' }, h('strong', { text: scDay(r.start) }), h('small', { text: fmt12(r.start) })),
           h('span', { class: 'scscore ' + tone }, h('b', { text: String(r.total) }), h('small', { text: word })),
-          h('span', { class: 'scwho' }, h('span', null, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' })), r.edited ? chip('Edited', 'warn') : null, r.unseen ? chip('New', 'warn') : null, r.hold === 'waiting' && !r.notified ? chip('Tell the ' + (r.company === 'RGAB' ? 'counselor' : 'advisor'), 'warn') : null),
+          h('span', { class: 'scwho' }, h('span', null, companyBadge(r.company), ' ', h('strong', { text: r.client_name || 'Client' })), r.edited ? chip('Edited', 'warn') : null, r.unseen ? chip('New', 'warn') : null, r.hold === 'waiting' && r.last_date ? chip('Video CV by ' + scDay(r.last_date + 'T08:00:00Z') + (r.extended ? ' (extended)' : ''), 'warn') : null, r.hold === 'waiting' && !r.notified ? chip('Tell the ' + (r.company === 'RGAB' ? 'counselor' : 'advisor'), 'warn') : null),
           ivAdvisor(r), h('button', { class: 'btn secondary', type: 'button', text: 'Open', onclick: function () { state.tab = 'calendar'; openDrawer(r.booking_id); } })));
       });
       card.appendChild(sec);
