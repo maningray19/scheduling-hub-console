@@ -31,7 +31,7 @@
   }
   function toastFor(method, path) {
     if (method === 'GET' || /\/ui\/api\/(login|logout)$/.test(path) || /\/notifications\/[0-9]+\/read$/.test(path) || /\/operational-issues\/[a-f0-9-]{36}\/read$/.test(path)) return null;
-    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/(score|draft)$/.test(path) || /\/interviewer-score\/edit$/.test(path) || /\/ui\/api\/(company\/work|attendance|presence-conflicts\/seen)$/.test(path) || /\/booking\/[^/]+\/viewing$/.test(path)) return null;   // these show their own message
+    if (/\/change-password$/.test(path) || /\/interviewer\/interview\/[^/]+\/(score|draft)$/.test(path) || /\/interviewer-score\/edit$/.test(path) || /\/ui\/api\/(company\/work|attendance|presence-conflicts\/seen)$/.test(path) || /\/ui\/api\/(chat|push)\//.test(path) || /\/booking\/[^/]+\/viewing$/.test(path)) return null;   // these show their own message
     if (/\/release/.test(path)) return 'Result released';
     if (/\/action$/.test(path)) return 'Interview updated';
     if (/controls\/freeze/.test(path)) return 'Emergency freeze is ON';
@@ -183,7 +183,7 @@
     if (externalSignal) { if (externalSignal.aborted) cancelRequest(); else externalSignal.addEventListener('abort', cancelRequest, { once: true }); }
     opts.signal = controller.signal;
     var timer = setTimeout(function () { expired = true; controller.abort(); }, method === 'GET' ? (/\/live-updates/.test(path) ? 35000 : /\/preview/.test(path) ? 60000 : 25000) : 45000);
-    var tracked = (method !== 'GET' && !/\/(draft|presence|logout|heartbeat|live-updates|viewing)/.test(path)) || /\/booking\/[^/]+\/preview/.test(path);
+    var tracked = (method !== 'GET' && !/\/(draft|presence|logout|heartbeat|live-updates|viewing|chat\/[A-Z]+\/react|push)/.test(path)) || /\/booking\/[^/]+\/preview/.test(path);
     if (tracked) busyOn(busyText(method, path));
     return fetch(regional(base, path), opts).then(function (r) {
       return r.json().catch(function (e) { if (expired) throw e; return null; }).then(function (j) {
@@ -3669,7 +3669,7 @@
       h('label', { for: 'pw-code', text: setup ? 'Current 6-digit code shown in the app' : 'Code from the authenticator app' }), code,
       ssoSetup ? null : h('label', { for: 'pw-cur', text: setup ? 'Temporary ' + word + ' you were given' : 'Current ' + word }), ssoSetup ? null : cur, ssoSetup ? null : h('label', { for: 'pw-new', text: pin ? 'Your new PIN (at least 6 numbers)' : 'Your new password (at least 12 characters)' }), ssoSetup ? null : n1, ssoSetup ? null : h('label', { for: 'pw-new2', text: 'Repeat the new ' + word }), ssoSetup ? null : n2,
       msg, h('div', { class: 'ivsubmit' }, btn,
-        forced ? h('button', { class: 'btn secondary', type: 'button', text: 'Sign out', onclick: function () { api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); } }) : h('button', { class: 'btn secondary', type: 'button', text: 'Cancel', onclick: function () { state.changingPassword = false; render(); } }))];
+        forced ? h('button', { class: 'btn secondary', type: 'button', text: 'Sign out', onclick: function () { pushOff().then(function () { return api('POST', '/ui/api/logout', {}); }).finally(function () { endSession(); render(); }); } }) : h('button', { class: 'btn secondary', type: 'button', text: 'Cancel', onclick: function () { state.changingPassword = false; render(); } }))];
     if (setup) api('GET', '/ui/api/totp-setup').then(function (r) { keyBox.setAttribute('data-key', r.secret); keyBox.textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); }).catch(function () { keyBox.textContent = 'The key could not be loaded. Reload the page.'; });
     return h('div', { class: 'card pwcard' }, kids);
   }
@@ -3694,7 +3694,7 @@
     if (u.role === 'approver' || u.role === 'interviewer' || u.role === 'facilitator') items.push(item('passkey-btn', limited() ? 'Fingerprint / Face ID' : 'Passkey (fingerprint, Face ID, Windows Hello)', passkeyDialog));
     if (u.role === 'approver') items.push(item('reset-btn', 'Reset RGOS interviewer PIN', function () { resetInterviewerDialog('RGOS'); }), item('reset-btn-rgab', 'Reset RGAB interviewer PIN', function () { resetInterviewerDialog('RGAB'); }));
     items.push(item('reload', '\u21bb Refresh the page', refreshPage));
-    items.push(item('logout', 'Sign out', function () { stopLive(); api('POST', '/ui/api/logout', {}).finally(function () { endSession(); render(); }); }, ' acct-out'));
+    items.push(item('logout', 'Sign out', function () { stopLive(); pushOff().then(function () { return api('POST', '/ui/api/logout', {}); }).finally(function () { endSession(); render(); }); }, ' acct-out'));
     var det = h('details', { class: 'acct' }, h('summary', { class: 'btn secondary', 'aria-label': 'Menu: tour, passkey, refresh, sign out', text: '\u2630 Menu' }), h('div', { class: 'acct-panel', role: 'menu' }, items));
     if (!window.__acctClose) { window.__acctClose = true; document.addEventListener('click', function (e) { var d = document.querySelector('details.acct[open]'); if (d && !d.contains(e.target)) d.open = false; }); document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { var d = document.querySelector('details.acct[open]'); if (d) d.open = false; } }); }
     return det;
@@ -4031,61 +4031,149 @@
     if (document.querySelector('.sendmsg.err, .sendrow .loading')) return;
     refreshTab(true);
   }, 30000);
-  // ---- owner, 23 Dec: staff group chat, one room per company. Text only; the name is the sign-in name. Only members of a room can open it.
-  var chat = { rooms: [], room: null, busy: false, stamp: '' };
+  // ---- owner, 23 Dec: staff group chat, one room per company, like a messaging app: emoji, reactions, attachments, paste, phone notifications. The name is the sign-in name; only members can open a room.
+  var chat = { rooms: [], room: null, busy: false, stamp: '', file: null, files: {} };
+  var CHAT_EMOJI = '😀 😂 🤣 😊 😍 😘 😉 😎 🤔 😅 😢 😭 😡 😮 😴 🙄 👍 👎 👌 🙏 👏 💪 🤝 👋 ✌️ ❤️ 💯 🔥 🎉 ✅ ❌ ⚠️ ⏰ 📌 📎 📞 💬 📅 🚀 ⭐'.split(' ');
+  var CHAT_REACT = ['👍', '❤️', '😂', '😮', '😢', '🙏', '✅'];
   function chatLabel(c) { return c === 'RGOS' ? 'Reside Global' : 'RGAB'; }
   function chatButton() {
     var b = document.getElementById('chat-btn'); var total = chat.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0);
     if (!state.user || !chat.rooms.length) { if (b) b.parentNode.removeChild(b); var d = document.getElementById('chat-dialog'); if (d && !state.user) { d.close(); d.remove(); } return; }
     if (!b) { b = h('button', { class: 'btn floating-chat', type: 'button', id: 'chat-btn', onclick: chatOpen }); document.body.appendChild(b); }
     b.textContent = 'Team chat' + (total ? ' (' + total + ')' : ''); b.classList.toggle('has-unread', total > 0);
+    var want = /[#&?]chat=(RGOS|RGAB)/.exec(location.hash || ''); if (want) { chat.room = want[1]; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; } chatOpen(); }
   }
   function chatRooms() {
     if (!state.user) { chat.rooms = []; chat.room = null; chatButton(); return Promise.resolve(); }
     var who = state.user;
     return api('GET', '/ui/api/chat').then(function (x) { if (state.user !== who) return; chat.rooms = x.rooms || []; chatButton(); }).catch(function () {});
   }
+  // ---- phone notifications
+  function pushCan() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function pushBytes(k) { var s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '=='.slice(0, (4 - k.length % 4) % 4)); var a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+  function pushSave(sub) { var j = sub.toJSON(); return api('POST', '/ui/api/push/subscribe', { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }); }
+  function pushOn() {   // only from a tap: the phone asks the person itself
+    return Notification.requestPermission().then(function (p) {
+      if (p !== 'granted') throw new Error('Notifications are blocked. Allow them for this site in the phone settings, then press again.');
+      return api('GET', '/ui/api/push/key').then(function (k) { return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription().then(function (old) { return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushBytes(k.key) }); }); }); }).then(pushSave);
+    });
+  }
+  function pushSync() { if (!pushCan() || Notification.permission !== 'granted') return; navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) { if (s && window.localStorage.getItem('pic_push') === '1') return pushSave(s); }).catch(function () {}); }
+  function pushOff() { if (!pushCan()) return Promise.resolve(); return navigator.serviceWorker.getRegistration().then(function (reg) { return reg && reg.pushManager.getSubscription(); }).then(function (s) { if (!s) return null; return api('POST', '/ui/api/push/unsubscribe', { endpoint: s.endpoint }).catch(function () {}).then(function () { return s.unsubscribe(); }); }).catch(function () {}); }
+  function pushLine() {
+    var el = document.getElementById('chat-push'); if (!el) return; el.textContent = '';
+    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent); var installed = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (!pushCan()) { el.appendChild(h('p', { class: 'note', text: ios && !installed ? 'For iPhone alerts: press Share in Safari, then "Add to Home Screen", open the app from that icon, and come back here.' : 'This browser cannot show alerts.' })); return; }
+    var on = Notification.permission === 'granted' && window.localStorage.getItem('pic_push') === '1';
+    var msg = h('span', { class: 'note' });
+    el.appendChild(h('button', { class: 'btn secondary', type: 'button', id: 'chat-push-btn', text: on ? 'Phone alerts are ON - turn off' : 'Turn on phone alerts', onclick: function (ev) {
+      ev.target.disabled = true; msg.textContent = '';
+      (on ? pushOff().then(function () { window.localStorage.removeItem('pic_push'); }) : pushOn().then(function () { window.localStorage.setItem('pic_push', '1'); })).then(pushLine, function (e) { ev.target.disabled = false; msg.textContent = ' ' + (e && e.message || 'Not turned on.'); });
+    } }));
+    el.appendChild(msg);
+  }
+  // ---- attachments
+  function chatPick(f) {
+    var err = document.getElementById('chat-err'); if (!f || !err) return; err.textContent = '';
+    var done = function (name, blob) {
+      if (blob.size > 3 * 1024 * 1024) { err.textContent = 'That file is larger than 3 MB.'; return; }
+      var r = new FileReader(); r.onload = function () { chat.file = { name: name, data: String(r.result).split(',')[1] || '' }; chatPending(); }; r.readAsDataURL(blob);
+    };
+    var name = f.name || ('pasted-' + Date.now() + '.png');
+    if (/^image\/(png|jpeg|webp)$/.test(f.type) && f.size > 700 * 1024 && window.createImageBitmap) {   // big photos are made smaller
+      createImageBitmap(f).then(function (im) { var k = Math.min(1, 1600 / Math.max(im.width, im.height)); var c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(function (b) { done(name.replace(/\.\w+$/, '') + '.jpg', b); }, 'image/jpeg', 0.85); }).catch(function () { done(name, f); });
+    } else done(name, f);
+  }
+  function chatPending() {
+    var el = document.getElementById('chat-pending'); if (!el) return; el.textContent = '';
+    if (chat.file) el.appendChild(h('div', { class: 'chatpend' }, h('span', { text: '📎 ' + chat.file.name }), h('button', { class: 'btn secondary', type: 'button', text: 'Remove', onclick: function () { chat.file = null; chatPending(); } })));
+  }
+  function chatFile(room, f) {
+    if (!chat.files[f.id]) chat.files[f.id] = api('GET', '/ui/api/chat/' + room + '/file/' + f.id).then(function (x) { var s = atob(x.data); var a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return URL.createObjectURL(new Blob([a], { type: x.type })); });
+    return chat.files[f.id].catch(function (e) { delete chat.files[f.id]; throw e; });
+  }
+  function chatAttachment(room, f) {
+    if (/^image\//.test(f.type)) {
+      var img = h('img', { class: 'chatimg', alt: f.name });
+      chatFile(room, f).then(function (u) { img.src = u; img.onload = function () { var log = document.getElementById('chat-log'); if (log && chat.toEnd) log.scrollTop = log.scrollHeight; }; }).catch(function () { img.alt = 'Picture could not load'; });
+      img.addEventListener('click', function () { if (!img.src) return; var v = h('dialog', { class: 'chatview' }, h('button', { class: 'btn', type: 'button', text: 'Close', onclick: function () { v.close(); v.remove(); } }), h('img', { src: img.src, alt: f.name })); document.body.appendChild(v); v.showModal(); });
+      return img;
+    }
+    return h('button', { class: 'btn secondary chatdoc', type: 'button', text: '📄 ' + f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KB)', onclick: function (ev) { var b = ev.target; b.disabled = true; chatFile(room, f).then(function (u) { var a = h('a', { href: u, download: f.name }); document.body.appendChild(a); a.click(); a.remove(); b.disabled = false; }, function () { b.disabled = false; }); } });
+  }
+  // ---- the window
+  function chatEmojiPanel(box) {
+    var el = document.getElementById('chat-emoji'); if (!el) return; if (el.firstChild) { el.textContent = ''; return; }
+    CHAT_EMOJI.forEach(function (e) { el.appendChild(h('button', { type: 'button', class: 'chatemo', text: e, onclick: function () { var a = box.selectionStart, b = box.selectionEnd; box.value = box.value.slice(0, a) + e + box.value.slice(b); box.focus(); box.selectionStart = box.selectionEnd = a + e.length; } })); });
+  }
   function chatOpen() {
     if (!chat.rooms.length || document.getElementById('chat-dialog')) return;
     if (!chat.rooms.some(function (r) { return r.room === chat.room; })) chat.room = (chat.rooms.filter(function (r) { return r.unread; })[0] || chat.rooms[0]).room;
+    chat.file = null;
     var box = h('textarea', { id: 'chat-text', rows: '2', maxlength: '2000', 'aria-label': 'Message', placeholder: 'Write a message' });
     var send = h('button', { class: 'btn', type: 'button', id: 'chat-send', text: 'Send' });
-    var err = h('p', { class: 'err', role: 'alert' });
+    var pick = h('input', { type: 'file', id: 'chat-file', hidden: 'hidden', accept: '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.mp3,.m4a,.ogg,.mp4,.zip' });
+    pick.addEventListener('change', function () { chatPick(pick.files && pick.files[0]); pick.value = ''; });
+    var err = h('p', { class: 'err', id: 'chat-err', role: 'alert' });
     var dlg = h('dialog', { id: 'chat-dialog', class: 'chatdlg' },
       h('div', { class: 'chathead' }, h('h2', { text: 'Team chat' }), h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); } })),
-      h('div', { class: 'chatrooms', id: 'chat-rooms' }), h('p', { class: 'note', id: 'chat-members' }), h('div', { class: 'chatlog', id: 'chat-log', 'aria-live': 'polite' }), err,
-      h('div', { class: 'chatsend' }, box, send));
+      h('div', { class: 'chatrooms', id: 'chat-rooms' }), h('p', { class: 'note', id: 'chat-members' }), h('div', { id: 'chat-push' }), h('div', { class: 'chatlog', id: 'chat-log', 'aria-live': 'polite' }), err,
+      h('div', { id: 'chat-emoji', class: 'chatemojis' }), h('div', { id: 'chat-pending' }), pick,
+      h('div', { class: 'chatsend' },
+        h('button', { class: 'chattool', type: 'button', id: 'chat-emoji-btn', 'aria-label': 'Emoji', title: 'Emoji', text: '😊', onclick: function () { chatEmojiPanel(box); } }),
+        h('button', { class: 'chattool', type: 'button', id: 'chat-attach-btn', 'aria-label': 'Attach a file', title: 'Attach a file', text: '📎', onclick: function () { pick.click(); } }),
+        box, send));
     function post() {
-      var text = box.value.trim(); var room = chat.room; if (!text || send.disabled) return; send.disabled = true; err.textContent = '';
-      api('POST', '/ui/api/chat/' + room, { body: text }).then(function () { box.value = ''; return chatLoad(true); }).catch(function (e) { err.textContent = 'Not sent. ' + (e && e.message || '') + ' Your message is still here.'; }).then(function () { send.disabled = false; });
+      var text = box.value.trim(); var room = chat.room; var file = chat.file; if ((!text && !file) || send.disabled) return; send.disabled = true; err.textContent = '';
+      api('POST', '/ui/api/chat/' + room, file ? { body: text, file: file } : { body: text }).then(function () { box.value = ''; chat.file = null; chatPending(); var em = document.getElementById('chat-emoji'); if (em) em.textContent = ''; return chatLoad(true); }).catch(function (e) { err.textContent = 'Not sent. ' + (e && e.message || '') + ' Your message is still here.'; }).then(function () { send.disabled = false; });
     }
     send.addEventListener('click', post);
     box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); post(); } });
+    dlg.addEventListener('paste', function (e) { var f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0]; if (f) { e.preventDefault(); chatPick(f); } });   // Ctrl+V of a picture or file; text pastes normally
+    dlg.addEventListener('dragover', function (e) { e.preventDefault(); });
+    dlg.addEventListener('drop', function (e) { var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; e.preventDefault(); if (f) chatPick(f); });
     dlg.addEventListener('close', function () { dlg.remove(); chatRooms(); });
-    document.body.appendChild(dlg); dlg.showModal(); chat.stamp = ''; chatLoad(true);
+    document.body.appendChild(dlg); dlg.showModal(); chat.stamp = ''; pushLine(); chatLoad(true);
   }
   function chatTabs() {
     var el = document.getElementById('chat-rooms'); if (!el) return; el.textContent = '';
-    chat.rooms.forEach(function (r) { el.appendChild(h('button', { class: 'btn' + (r.room === chat.room ? '' : ' secondary'), type: 'button', 'data-room': r.room, 'aria-pressed': String(r.room === chat.room), text: chatLabel(r.room) + (r.unread && r.room !== chat.room ? ' (' + r.unread + ')' : ''), onclick: function () { chat.room = r.room; chat.stamp = ''; var log = document.getElementById('chat-log'); if (log) log.textContent = ''; chatLoad(true); } })); });
+    chat.rooms.forEach(function (r) { el.appendChild(h('button', { class: 'btn' + (r.room === chat.room ? '' : ' secondary'), type: 'button', 'data-room': r.room, 'aria-pressed': String(r.room === chat.room), text: chatLabel(r.room) + (r.unread && r.room !== chat.room ? ' (' + r.unread + ')' : ''), onclick: function () { chat.room = r.room; chat.stamp = ''; chat.file = null; chatPending(); var log = document.getElementById('chat-log'); if (log) log.textContent = ''; chatLoad(true); } })); });
     var cur = chat.rooms.filter(function (r) { return r.room === chat.room; })[0]; var m = document.getElementById('chat-members'); if (m && cur) m.textContent = 'In this group: ' + (cur.members || []).join(', ');
+  }
+  function chatReact(room, id, emoji) { api('POST', '/ui/api/chat/' + room + '/react', { id: id, emoji: emoji }).then(function () { return chatLoad(false); }).catch(function () {}); }
+  function chatBubble(room, i) {
+    var bar = h('div', { class: 'chatreactbar', hidden: 'hidden' }, CHAT_REACT.map(function (e) { return h('button', { type: 'button', class: 'chatemo', text: e, onclick: function () { bar.hidden = true; chatReact(room, i.id, e); } }); }));
+    var copy = i.body ? h('button', { type: 'button', class: 'chatmini', text: 'Copy', onclick: function (ev) { var b = ev.target; navigator.clipboard.writeText(i.body).then(function () { b.textContent = 'Copied'; }, function () { window.prompt('Copy this:', i.body); }); } }) : null;
+    return h('div', { class: 'chatmsg' + (i.mine ? ' mine' : '') },
+      h('small', { text: (i.mine ? 'You' : i.name) + ' - ' + localDate(i.at) + ' ' + fmt12(i.at) }),
+      i.file ? chatAttachment(room, i.file) : null,
+      i.body ? h('div', { class: 'chattext', text: i.body }) : null,
+      h('div', { class: 'chatfoot' },
+        (i.reactions || []).map(function (r) { return h('button', { type: 'button', class: 'chatchip' + (r.mine ? ' mine' : ''), title: (r.names || []).join(', '), text: r.emoji + ' ' + r.n, onclick: function () { chatReact(room, i.id, r.emoji); } }); }),
+        h('button', { type: 'button', class: 'chatmini', 'aria-label': 'React', text: 'React', onclick: function () { bar.hidden = !bar.hidden; } }), copy),
+      bar);
   }
   function chatLoad(toEnd) {
     chatTabs(); var room = chat.room;
     return api('GET', '/ui/api/chat/' + room).then(function (x) {
       var log = document.getElementById('chat-log'); if (!log || room !== chat.room) return;
-      var items = x.items || []; var stamp = room + ':' + items.length + ':' + (items.length ? items[items.length - 1].id : 0);
+      var items = x.items || []; var stamp = room + ':' + items.map(function (i) { return i.id + JSON.stringify(i.reactions || []); }).join('|');
       chat.rooms.forEach(function (r) { if (r.room === room) r.unread = 0; }); chatButton(); chatTabs();
-      if (stamp === chat.stamp) return; var low = log.scrollHeight - log.scrollTop - log.clientHeight < 60; chat.stamp = stamp; log.textContent = '';
+      if (stamp === chat.stamp) return;
+      if (!toEnd && window.getSelection && String(window.getSelection()) !== '' && log.contains(window.getSelection().anchorNode)) return;   // text being selected to copy stays selected
+      var low = log.scrollHeight - log.scrollTop - log.clientHeight < 60; var was = log.scrollTop; chat.toEnd = toEnd || low; chat.stamp = stamp; log.textContent = '';
       if (!items.length) log.appendChild(h('p', { class: 'note', text: 'No messages yet.' }));
-      items.forEach(function (i) { log.appendChild(h('div', { class: 'chatmsg' + (i.mine ? ' mine' : '') }, h('small', { text: (i.mine ? 'You' : i.name) + ' - ' + localDate(i.at) + ' ' + fmt12(i.at) }), h('div', { text: i.body }))); });
-      if (toEnd || low) log.scrollTop = log.scrollHeight;
+      items.forEach(function (i) { log.appendChild(chatBubble(room, i)); });
+      log.scrollTop = chat.toEnd ? log.scrollHeight : was;
     }).catch(function () {});
   }
+  if (typeof navigator !== 'undefined' && navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'CORE_OPEN_CHAT' && /^(RGOS|RGAB)$/.test(e.data.room)) { chat.room = e.data.room; var d = document.getElementById('chat-dialog'); if (d) { chat.stamp = ''; chatLoad(true); } else chatRooms().then(chatOpen); } });
   setInterval(function () {
     if (!state.user) { if (document.getElementById('chat-btn') || document.getElementById('chat-dialog')) { chat.rooms = []; chatButton(); } chat.who = null; return; }
     if (document.visibilityState !== 'visible' || chat.busy) return;
     var open = !!document.getElementById('chat-dialog'); var now = Date.now();
     if (chat.who === state.user && now - (chat.at || 0) < (open ? 5000 : 20000)) return;
+    if (chat.who !== state.user) pushSync();
     chat.who = state.user; chat.at = now; chat.busy = true;
     (open ? chatRooms().then(function () { return chatLoad(false); }) : chatRooms()).then(function () { chat.busy = false; }, function () { chat.busy = false; });
   }, 2000);

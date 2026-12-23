@@ -8,7 +8,7 @@
    - It does not touch /build.json or the version watch: those requests are not intercepted at all.
    Kill switch: /sw-off.json. If it says {"off":true} this worker deletes its stores and unregisters itself (checked at start and at most every 30 minutes while a page is opened).
    Rollback: publish sw-tombstone.js as sw.js (an empty worker that clears the caches and unregisters itself), or set sw-off.json to {"off":true}. */
-var CORE_SW_VERSION = 'core-pwa-20261219-1'; /* change this text whenever sw.js changes, e.g. core-pwa-20261128-1 */
+var CORE_SW_VERSION = 'core-pwa-20261223-chat'; /* change this text whenever sw.js changes, e.g. core-pwa-20261128-1 */
 var CORE_SW_CACHE = CORE_SW_VERSION;
 var CORE_SW_SHELL = ['/offline.html', '/assets/core-icon-192.png', '/assets/core-icon-maskable-192.png'];
 var CORE_SW_BYPASS = new RegExp('^/(preview-frame|booking-backup)');
@@ -67,11 +67,19 @@ self.addEventListener('fetch', function (event) {
   }));
 });
 
+/* owner, 23 Dec: team chat alerts. The text arrives encrypted for this phone only; nothing is stored here. */
+self.addEventListener('push', function (event) {
+  var d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = {}; }
+  event.waitUntil(self.registration.showNotification(d.title || 'Team chat', { body: d.body || 'New message', icon: '/assets/core-icon-192.png', badge: '/assets/core-icon-192.png', tag: 'chat-' + (d.room || 'x'), renotify: true, data: { room: d.room || null } }));
+});
+
 /* D-66: a click on a refusal/exception alert brings the open Command Center to the front, or opens it. */
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
-    for (var i = 0; i < list.length; i++) { if ('focus' in list[i]) { return list[i].focus(); } }
-    return self.clients.openWindow ? self.clients.openWindow('/') : null;
+    var room = event.notification.data && event.notification.data.room;
+    for (var i = 0; i < list.length; i++) { if ('focus' in list[i]) { if (room) { list[i].postMessage({ type: 'CORE_OPEN_CHAT', room: room }); } return list[i].focus(); } }
+    return self.clients.openWindow ? self.clients.openWindow(room ? '/#chat=' + room : '/') : null;
   }));
 });
