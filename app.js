@@ -4040,13 +4040,23 @@
     var b = document.getElementById('chat-btn'); var total = chat.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0);
     if (!state.user || !chat.rooms.length) { if (b) b.parentNode.removeChild(b); var d = document.getElementById('chat-dialog'); if (d && !state.user) { d.close(); d.remove(); } return; }
     if (!b) { b = h('button', { class: 'btn floating-chat', type: 'button', id: 'chat-btn', onclick: chatOpen }); document.body.appendChild(b); }
-    b.textContent = 'Team chat' + (total ? ' (' + total + ')' : ''); b.classList.toggle('has-unread', total > 0);
+    b.textContent = '💬'; b.setAttribute('aria-label', 'Team chat' + (total ? ', ' + total + ' unread' : '')); b.title = 'Team chat';
+    if (total) b.appendChild(h('span', { class: 'chatbadge', text: total > 99 ? '99+' : String(total) })); b.classList.toggle('has-unread', total > 0);
     var want = /[#&?]chat=(RGOS|RGAB)/.exec(location.hash || ''); if (want) { chat.room = want[1]; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; } chatOpen(); }
   }
   function chatRooms() {
     if (!state.user) { chat.rooms = []; chat.room = null; chatButton(); return Promise.resolve(); }
     var who = state.user;
-    return api('GET', '/ui/api/chat').then(function (x) { if (state.user !== who) return; chat.rooms = x.rooms || []; chatButton(); }).catch(function () {});
+    return api('GET', '/ui/api/chat').then(function (x) { if (state.user !== who) return; chat.rooms = x.rooms || []; var n = chatUnread(); if (chat.heard === who && n > chat.total) chatDing(); chat.heard = who; chat.total = n; chatButton(); }).catch(function () {});
+  }
+  function chatUnread() { return chat.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0); }
+  // ---- the sound of a new message; a phone only lets a page make sound after it has been touched once
+  var chatAudio = null;
+  function chatUnlock() { try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return; if (!chatAudio) chatAudio = new C(); if (chatAudio.state === 'suspended') chatAudio.resume(); } catch (e) { chatAudio = null; } }
+  document.addEventListener('pointerdown', chatUnlock, true); document.addEventListener('keydown', chatUnlock, true);
+  function chatDing() {
+    if (!chatAudio || chatAudio.state !== 'running') return;
+    [[880, 0], [1320, 0.12]].forEach(function (n) { var o = chatAudio.createOscillator(), g = chatAudio.createGain(), t = chatAudio.currentTime + n[1]; o.type = 'sine'; o.frequency.value = n[0]; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); o.connect(g); g.connect(chatAudio.destination); o.start(t); o.stop(t + 0.27); });
   }
   // ---- phone notifications
   function pushCan() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
@@ -4109,25 +4119,31 @@
   function chatOpen() {
     if (!chat.rooms.length || document.getElementById('chat-dialog')) return;
     if (!chat.rooms.some(function (r) { return r.room === chat.room; })) chat.room = (chat.rooms.filter(function (r) { return r.unread; })[0] || chat.rooms[0]).room;
-    chat.file = null;
-    var box = h('textarea', { id: 'chat-text', rows: '2', maxlength: '2000', 'aria-label': 'Message', placeholder: 'Write a message' });
-    var send = h('button', { class: 'btn', type: 'button', id: 'chat-send', text: 'Send' });
+    chat.file = null; chat.sel = null;
+    var box = h('textarea', { id: 'chat-text', rows: '1', maxlength: '2000', 'aria-label': 'Message', placeholder: 'Message' });
+    function grow() { box.style.height = 'auto'; box.style.height = Math.min(120, box.scrollHeight + 2) + 'px'; }
+    var send = h('button', { class: 'chatgo', type: 'button', id: 'chat-send', 'aria-label': 'Send', title: 'Send', text: '➤' });
     var pick = h('input', { type: 'file', id: 'chat-file', hidden: 'hidden', accept: '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.mp3,.m4a,.ogg,.mp4,.zip' });
     pick.addEventListener('change', function () { chatPick(pick.files && pick.files[0]); pick.value = ''; });
     var err = h('p', { class: 'err', id: 'chat-err', role: 'alert' });
     var dlg = h('dialog', { id: 'chat-dialog', class: 'chatdlg' },
-      h('div', { class: 'chathead' }, h('h2', { text: 'Team chat' }), h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); } })),
-      h('div', { class: 'chatrooms', id: 'chat-rooms' }), h('p', { class: 'note', id: 'chat-members' }), h('div', { id: 'chat-push' }), h('div', { class: 'chatlog', id: 'chat-log', 'aria-live': 'polite' }), err,
+      h('div', { class: 'chathead' },
+        h('button', { class: 'chatback', type: 'button', 'aria-label': 'Close', title: 'Close', text: '‹', onclick: function () { dlg.close(); } }),
+        h('div', { class: 'chattitle' }, h('h2', { id: 'chat-title', text: 'Team chat' }), h('p', { id: 'chat-members' }))),
+      h('div', { class: 'chatrooms', id: 'chat-rooms' }), h('div', { id: 'chat-push', class: 'chatpush' }), h('div', { class: 'chatlog', id: 'chat-log', 'aria-live': 'polite' }), err,
       h('div', { id: 'chat-emoji', class: 'chatemojis' }), h('div', { id: 'chat-pending' }), pick,
       h('div', { class: 'chatsend' },
-        h('button', { class: 'chattool', type: 'button', id: 'chat-emoji-btn', 'aria-label': 'Emoji', title: 'Emoji', text: '😊', onclick: function () { chatEmojiPanel(box); } }),
-        h('button', { class: 'chattool', type: 'button', id: 'chat-attach-btn', 'aria-label': 'Attach a file', title: 'Attach a file', text: '📎', onclick: function () { pick.click(); } }),
-        box, send));
+        h('div', { class: 'chatpill' },
+          h('button', { class: 'chattool', type: 'button', id: 'chat-emoji-btn', 'aria-label': 'Emoji', title: 'Emoji', text: '😊', onclick: function () { chatEmojiPanel(box); } }),
+          box,
+          h('button', { class: 'chattool', type: 'button', id: 'chat-attach-btn', 'aria-label': 'Attach a file', title: 'Attach a file', text: '📎', onclick: function () { pick.click(); } })),
+        send));
     function post() {
       var text = box.value.trim(); var room = chat.room; var file = chat.file; if ((!text && !file) || send.disabled) return; send.disabled = true; err.textContent = '';
-      api('POST', '/ui/api/chat/' + room, file ? { body: text, file: file } : { body: text }).then(function () { box.value = ''; chat.file = null; chatPending(); var em = document.getElementById('chat-emoji'); if (em) em.textContent = ''; return chatLoad(true); }).catch(function (e) { err.textContent = 'Not sent. ' + (e && e.message || '') + ' Your message is still here.'; }).then(function () { send.disabled = false; });
+      api('POST', '/ui/api/chat/' + room, file ? { body: text, file: file } : { body: text }).then(function () { box.value = ''; grow(); chat.file = null; chatPending(); var em = document.getElementById('chat-emoji'); if (em) em.textContent = ''; return chatLoad(true); }).catch(function (e) { err.textContent = 'Not sent. ' + (e && e.message || '') + ' Your message is still here.'; }).then(function () { send.disabled = false; });
     }
     send.addEventListener('click', post);
+    box.addEventListener('input', grow);
     box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); post(); } });
     dlg.addEventListener('paste', function (e) { var f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0]; if (f) { e.preventDefault(); chatPick(f); } });   // Ctrl+V of a picture or file; text pastes normally
     dlg.addEventListener('dragover', function (e) { e.preventDefault(); });
@@ -4137,33 +4153,64 @@
   }
   function chatTabs() {
     var el = document.getElementById('chat-rooms'); if (!el) return; el.textContent = '';
-    chat.rooms.forEach(function (r) { el.appendChild(h('button', { class: 'btn' + (r.room === chat.room ? '' : ' secondary'), type: 'button', 'data-room': r.room, 'aria-pressed': String(r.room === chat.room), text: chatLabel(r.room) + (r.unread && r.room !== chat.room ? ' (' + r.unread + ')' : ''), onclick: function () { chat.room = r.room; chat.stamp = ''; chat.file = null; chatPending(); var log = document.getElementById('chat-log'); if (log) log.textContent = ''; chatLoad(true); } })); });
-    var cur = chat.rooms.filter(function (r) { return r.room === chat.room; })[0]; var m = document.getElementById('chat-members'); if (m && cur) m.textContent = 'In this group: ' + (cur.members || []).join(', ');
+    el.hidden = chat.rooms.length < 2;
+    chat.rooms.forEach(function (r) { el.appendChild(h('button', { class: 'chattab' + (r.room === chat.room ? ' on' : ''), type: 'button', 'data-room': r.room, 'aria-pressed': String(r.room === chat.room), text: chatLabel(r.room) + (r.unread && r.room !== chat.room ? ' (' + r.unread + ')' : ''), onclick: function () { chat.room = r.room; chat.stamp = ''; chat.sel = null; chat.file = null; chatPending(); var log = document.getElementById('chat-log'); if (log) log.textContent = ''; chatLoad(true); } })); });
+    var cur = chat.rooms.filter(function (r) { return r.room === chat.room; })[0]; var m = document.getElementById('chat-members'); if (m && cur) m.textContent = (cur.members || []).join(', ');
+    var t = document.getElementById('chat-title'); if (t && cur) t.textContent = chatLabel(cur.room) + ' team';
   }
-  function chatReact(room, id, emoji) { api('POST', '/ui/api/chat/' + room + '/react', { id: id, emoji: emoji }).then(function () { return chatLoad(false); }).catch(function () {}); }
-  function chatBubble(room, i) {
-    var bar = h('div', { class: 'chatreactbar', hidden: 'hidden' }, CHAT_REACT.map(function (e) { return h('button', { type: 'button', class: 'chatemo', text: e, onclick: function () { bar.hidden = true; chatReact(room, i.id, e); } }); }));
-    var copy = i.body ? h('button', { type: 'button', class: 'chatmini', text: 'Copy', onclick: function (ev) { var b = ev.target; navigator.clipboard.writeText(i.body).then(function () { b.textContent = 'Copied'; }, function () { window.prompt('Copy this:', i.body); }); } }) : null;
-    return h('div', { class: 'chatmsg' + (i.mine ? ' mine' : '') },
-      h('small', { text: (i.mine ? 'You' : i.name) + ' - ' + localDate(i.at) + ' ' + fmt12(i.at) }),
+  function chatReact(room, id, emoji) { api('POST', '/ui/api/chat/' + room + '/react', { id: id, emoji: emoji }).then(function () { chat.sel = null; return chatLoad(false); }).catch(function () {}); }
+  function chatWhen(iso) { var d = localDate(iso); return (d === localDate(new Date().toISOString()) ? '' : d + ' ') + fmt12(iso); }
+  // one tick = sent, two = reached everyone, two blue = everyone read it
+  function chatTicks(rc) {
+    var read = rc.length > 0 && rc.every(function (r) { return r.seen; }); var got = read || (rc.length > 0 && rc.every(function (r) { return r.delivered || r.seen; }));
+    return h('span', { class: 'chatticks' + (read ? ' read' : ''), title: read ? 'Read by everyone' : got ? 'Delivered to everyone' : 'Sent', 'aria-label': read ? 'Read' : got ? 'Delivered' : 'Sent', text: got ? '✓✓' : '✓' });
+  }
+  function chatInfo(rc) {
+    return h('div', { class: 'chatinfo' }, rc.map(function (r) {
+      return h('div', null, h('strong', { text: r.name }), h('span', { text: r.seen ? 'Read' + (r.read ? ' ' + chatWhen(r.read) : '') + (r.delivered && r.delivered !== r.read ? ' · delivered ' + chatWhen(r.delivered) : '') : r.delivered ? 'Delivered ' + chatWhen(r.delivered) : 'Not delivered yet' }));
+    }));
+  }
+  function chatColor(n) { var x = 0; for (var i = 0; i < n.length; i++) x = (x * 31 + n.charCodeAt(i)) % 360; return 'hsl(' + x + ', 65%, var(--chat-name))'; }
+  function chatBubble(room, i, first) {
+    var rc = i.receipts || [];
+    var more = h('div', { class: 'chatmore' },
+      h('div', { class: 'chatreactbar' }, CHAT_REACT.map(function (e) { return h('button', { type: 'button', class: 'chatemo', text: e, onclick: function () { chatReact(room, i.id, e); } }); })),
+      i.body ? h('button', { type: 'button', class: 'chatmini', text: 'Copy', onclick: function (ev) { var b = ev.target; navigator.clipboard.writeText(i.body).then(function () { b.textContent = 'Copied'; }, function () { window.prompt('Copy this:', i.body); }); } }) : null,
+      i.mine && rc.length ? chatInfo(rc) : null);
+    more.hidden = chat.sel !== i.id;
+    var who = null; if (!i.mine && first) { who = h('small', { class: 'chatwho', text: i.name }); who.style.color = chatColor(i.name || ''); }
+    var bubble = h('div', { class: 'chatmsg' + (i.mine ? ' mine' : '') + (first ? ' first' : ''), tabindex: '0' },
+      who,
       i.file ? chatAttachment(room, i.file) : null,
-      i.body ? h('div', { class: 'chattext', text: i.body }) : null,
-      h('div', { class: 'chatfoot' },
-        (i.reactions || []).map(function (r) { return h('button', { type: 'button', class: 'chatchip' + (r.mine ? ' mine' : ''), title: (r.names || []).join(', '), text: r.emoji + ' ' + r.n, onclick: function () { chatReact(room, i.id, r.emoji); } }); }),
-        h('button', { type: 'button', class: 'chatmini', 'aria-label': 'React', text: 'React', onclick: function () { bar.hidden = !bar.hidden; } }), copy),
-      bar);
+      i.body ? h('span', { class: 'chattext', text: i.body }) : null,
+      h('span', { class: 'chatmeta' }, h('span', { text: fmt12(i.at) }), i.mine ? chatTicks(rc) : null),
+      (i.reactions || []).length ? h('div', { class: 'chatfoot' }, i.reactions.map(function (r) { return h('button', { type: 'button', class: 'chatchip' + (r.mine ? ' mine' : ''), title: (r.names || []).join(', '), text: r.emoji + ' ' + r.n, onclick: function () { chatReact(room, i.id, r.emoji); } }); })) : null,
+      more);
+    function toggle(e) {   // a tap on the message opens react, copy and who read it
+      if (e.target.closest('button, a, img') || String(window.getSelection ? window.getSelection() : '') !== '') return;
+      var open = more.hidden; var log = document.getElementById('chat-log'); if (log) log.querySelectorAll('.chatmore').forEach(function (m) { m.hidden = true; });
+      more.hidden = !open; chat.sel = open ? i.id : null; if (open && more.scrollIntoView) more.scrollIntoView({ block: 'nearest' });
+    }
+    bubble.addEventListener('click', toggle);
+    bubble.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target === bubble) toggle(e); });
+    return bubble;
   }
+  function chatDay(d) { var t = localDate(new Date().toISOString()), y = localDate(new Date(Date.now() - 86400000).toISOString()); return d === t ? 'Today' : d === y ? 'Yesterday' : d; }
   function chatLoad(toEnd) {
     chatTabs(); var room = chat.room;
     return api('GET', '/ui/api/chat/' + room).then(function (x) {
       var log = document.getElementById('chat-log'); if (!log || room !== chat.room) return;
-      var items = x.items || []; var stamp = room + ':' + items.map(function (i) { return i.id + JSON.stringify(i.reactions || []); }).join('|');
-      chat.rooms.forEach(function (r) { if (r.room === room) r.unread = 0; }); chatButton(); chatTabs();
+      var items = x.items || []; var stamp = room + ':' + items.map(function (i) { return i.id + JSON.stringify(i.reactions || []) + JSON.stringify(i.receipts || []); }).join('|');
+      chat.rooms.forEach(function (r) { if (r.room === room) r.unread = 0; }); chat.total = chatUnread(); chatButton(); chatTabs();
       if (stamp === chat.stamp) return;
       if (!toEnd && window.getSelection && String(window.getSelection()) !== '' && log.contains(window.getSelection().anchorNode)) return;   // text being selected to copy stays selected
       var low = log.scrollHeight - log.scrollTop - log.clientHeight < 60; var was = log.scrollTop; chat.toEnd = toEnd || low; chat.stamp = stamp; log.textContent = '';
-      if (!items.length) log.appendChild(h('p', { class: 'note', text: 'No messages yet.' }));
-      items.forEach(function (i) { log.appendChild(chatBubble(room, i)); });
+      if (!items.length) log.appendChild(h('p', { class: 'chatday', text: 'No messages yet.' }));
+      var day = '', last = '';
+      items.forEach(function (i) {
+        var d = localDate(i.at); if (d !== day) { log.appendChild(h('p', { class: 'chatday', text: chatDay(d) })); day = d; last = ''; }
+        var who = i.mine ? '*' : i.name; log.appendChild(chatBubble(room, i, who !== last)); last = who;
+      });
       log.scrollTop = chat.toEnd ? log.scrollHeight : was;
     }).catch(function () {});
   }
