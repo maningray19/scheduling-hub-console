@@ -4052,8 +4052,8 @@
   function chatUnread() { return chat.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0); }
   // ---- the sound of a new message; a phone only lets a page make sound after it has been touched once
   var chatAudio = null;
-  function chatUnlock() { try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return; if (!chatAudio) chatAudio = new C(); if (chatAudio.state === 'suspended') chatAudio.resume(); } catch (e) { chatAudio = null; } }
-  document.addEventListener('pointerdown', chatUnlock, true); document.addEventListener('keydown', chatUnlock, true);
+  function chatUnlock() { try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return; if (!chatAudio) chatAudio = new C(); if (chatAudio.state !== 'running') chatAudio.resume(); } catch (e) { chatAudio = null; } }
+  ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, chatUnlock, true); });
   function chatDing() {
     if (!chatAudio || chatAudio.state !== 'running') return;
     // three short bright bell notes in the style of a phone alert (our own notes, not a copy of any maker's sound)
@@ -4081,7 +4081,7 @@
       var btn = ev.currentTarget; say('');
       if (!can) { say(ios && !installed ? 'For iPhone alerts: press Share in Safari, then "Add to Home Screen", open the app from that icon, and come back here.' : 'This browser cannot show alerts.'); return; }
       btn.disabled = true;
-      (on ? pushOff().then(function () { window.localStorage.removeItem('pic_push'); }) : pushOn().then(function () { window.localStorage.setItem('pic_push', '1'); })).then(function () { pushLine(); say(on ? 'Phone alerts turned off.' : 'Phone alerts turned on.'); setTimeout(function () { say(''); }, 3000); }, function (e) { btn.disabled = false; say(e && e.message || 'Not turned on.'); });
+      (on ? pushOff().then(function () { window.localStorage.removeItem('pic_push'); }) : pushOn().then(function () { window.localStorage.setItem('pic_push', '1'); })).then(function () { pushLine(); if (!on) chatDing(); say(on ? 'Phone alerts turned off.' : 'Phone alerts turned on.'); setTimeout(function () { say(''); }, 3000); }, function (e) { btn.disabled = false; say(e && e.message || 'Not turned on.'); });
     } }));
   }
   // ---- attachments
