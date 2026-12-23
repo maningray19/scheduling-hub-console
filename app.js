@@ -2892,7 +2892,7 @@
     if (typeof getToken === 'function' && getToken()) setToken(getToken(), 'interviewer'); api('GET', '/ui/api/interviewer/calendar?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)).then(function (c) { iv.items = c.items || []; iv.error = ''; })
       .catch(function () { iv.error = 'The interviews could not be loaded. Try again.'; if (!iv.items) iv.items = []; }).then(function () { iv.loading = false; ivRender(); });
   }
-  function ivRender() { var m = document.getElementById('main'); if (!m) return; m.textContent = ''; var rc = !iv.id && !iv.page ? resumeCard() : null; if (rc) m.appendChild(rc); m.appendChild(iv.page === 'clock' && !iv.id ? ivClockPage() : iv.page === 'guide' && !iv.id ? ivGuidePage() : iv.id ? ivWorkspace() : ivHome());
+  function ivRender() { var m = document.getElementById('main'); if (!m) return; m.textContent = ''; var nb = noticesBar(); if (nb) m.appendChild(nb); var rc = !iv.id && !iv.page ? resumeCard() : null; if (rc) m.appendChild(rc); m.appendChild(iv.page === 'clock' && !iv.id ? ivClockPage() : iv.page === 'guide' && !iv.id ? ivGuidePage() : iv.id ? ivWorkspace() : ivHome());
     document.querySelectorAll('nav.ivnav button').forEach(function (b) { b.setAttribute('aria-selected', String((b.getAttribute('data-page') || '') === (iv.id ? '' : iv.page))); }); }
   // D-71: the interviewer's own guide (narrated video + the same steps in writing). Shown first on the very first visit, then always one tap away in the menu (left on a computer, bottom on a phone).
   function ivGuideSeen() { try { return window.localStorage.getItem('pic_iv_guide_seen') === '1'; } catch (e) { return false; } }
