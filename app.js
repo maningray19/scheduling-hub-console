@@ -4031,5 +4031,63 @@
     if (document.querySelector('.sendmsg.err, .sendrow .loading')) return;
     refreshTab(true);
   }, 30000);
+  // ---- owner, 23 Dec: staff group chat, one room per company. Text only; the name is the sign-in name. Only members of a room can open it.
+  var chat = { rooms: [], room: null, busy: false, stamp: '' };
+  function chatLabel(c) { return c === 'RGOS' ? 'Reside Global' : 'RGAB'; }
+  function chatButton() {
+    var b = document.getElementById('chat-btn'); var total = chat.rooms.reduce(function (n, r) { return n + (r.unread || 0); }, 0);
+    if (!state.user || !chat.rooms.length) { if (b) b.parentNode.removeChild(b); var d = document.getElementById('chat-dialog'); if (d && !state.user) { d.close(); d.remove(); } return; }
+    if (!b) { b = h('button', { class: 'btn floating-chat', type: 'button', id: 'chat-btn', onclick: chatOpen }); document.body.appendChild(b); }
+    b.textContent = 'Team chat' + (total ? ' (' + total + ')' : ''); b.classList.toggle('has-unread', total > 0);
+  }
+  function chatRooms() {
+    if (!state.user) { chat.rooms = []; chat.room = null; chatButton(); return Promise.resolve(); }
+    var who = state.user;
+    return api('GET', '/ui/api/chat').then(function (x) { if (state.user !== who) return; chat.rooms = x.rooms || []; chatButton(); }).catch(function () {});
+  }
+  function chatOpen() {
+    if (!chat.rooms.length || document.getElementById('chat-dialog')) return;
+    if (!chat.rooms.some(function (r) { return r.room === chat.room; })) chat.room = (chat.rooms.filter(function (r) { return r.unread; })[0] || chat.rooms[0]).room;
+    var box = h('textarea', { id: 'chat-text', rows: '2', maxlength: '2000', 'aria-label': 'Message', placeholder: 'Write a message' });
+    var send = h('button', { class: 'btn', type: 'button', id: 'chat-send', text: 'Send' });
+    var err = h('p', { class: 'err', role: 'alert' });
+    var dlg = h('dialog', { id: 'chat-dialog', class: 'chatdlg' },
+      h('div', { class: 'chathead' }, h('h2', { text: 'Team chat' }), h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); } })),
+      h('div', { class: 'chatrooms', id: 'chat-rooms' }), h('p', { class: 'note', id: 'chat-members' }), h('div', { class: 'chatlog', id: 'chat-log', 'aria-live': 'polite' }), err,
+      h('div', { class: 'chatsend' }, box, send));
+    function post() {
+      var text = box.value.trim(); var room = chat.room; if (!text || send.disabled) return; send.disabled = true; err.textContent = '';
+      api('POST', '/ui/api/chat/' + room, { body: text }).then(function () { box.value = ''; return chatLoad(true); }).catch(function (e) { err.textContent = 'Not sent. ' + (e && e.message || '') + ' Your message is still here.'; }).then(function () { send.disabled = false; });
+    }
+    send.addEventListener('click', post);
+    box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); post(); } });
+    dlg.addEventListener('close', function () { dlg.remove(); chatRooms(); });
+    document.body.appendChild(dlg); dlg.showModal(); chat.stamp = ''; chatLoad(true);
+  }
+  function chatTabs() {
+    var el = document.getElementById('chat-rooms'); if (!el) return; el.textContent = '';
+    chat.rooms.forEach(function (r) { el.appendChild(h('button', { class: 'btn' + (r.room === chat.room ? '' : ' secondary'), type: 'button', 'data-room': r.room, 'aria-pressed': String(r.room === chat.room), text: chatLabel(r.room) + (r.unread && r.room !== chat.room ? ' (' + r.unread + ')' : ''), onclick: function () { chat.room = r.room; chat.stamp = ''; var log = document.getElementById('chat-log'); if (log) log.textContent = ''; chatLoad(true); } })); });
+    var cur = chat.rooms.filter(function (r) { return r.room === chat.room; })[0]; var m = document.getElementById('chat-members'); if (m && cur) m.textContent = 'In this group: ' + (cur.members || []).join(', ');
+  }
+  function chatLoad(toEnd) {
+    chatTabs(); var room = chat.room;
+    return api('GET', '/ui/api/chat/' + room).then(function (x) {
+      var log = document.getElementById('chat-log'); if (!log || room !== chat.room) return;
+      var items = x.items || []; var stamp = room + ':' + items.length + ':' + (items.length ? items[items.length - 1].id : 0);
+      chat.rooms.forEach(function (r) { if (r.room === room) r.unread = 0; }); chatButton(); chatTabs();
+      if (stamp === chat.stamp) return; var low = log.scrollHeight - log.scrollTop - log.clientHeight < 60; chat.stamp = stamp; log.textContent = '';
+      if (!items.length) log.appendChild(h('p', { class: 'note', text: 'No messages yet.' }));
+      items.forEach(function (i) { log.appendChild(h('div', { class: 'chatmsg' + (i.mine ? ' mine' : '') }, h('small', { text: (i.mine ? 'You' : i.name) + ' - ' + localDate(i.at) + ' ' + fmt12(i.at) }), h('div', { text: i.body }))); });
+      if (toEnd || low) log.scrollTop = log.scrollHeight;
+    }).catch(function () {});
+  }
+  setInterval(function () {
+    if (!state.user) { if (document.getElementById('chat-btn') || document.getElementById('chat-dialog')) { chat.rooms = []; chatButton(); } chat.who = null; return; }
+    if (document.visibilityState !== 'visible' || chat.busy) return;
+    var open = !!document.getElementById('chat-dialog'); var now = Date.now();
+    if (chat.who === state.user && now - (chat.at || 0) < (open ? 5000 : 20000)) return;
+    chat.who = state.user; chat.at = now; chat.busy = true;
+    (open ? chatRooms().then(function () { return chatLoad(false); }) : chatRooms()).then(function () { chat.busy = false; }, function () { chat.busy = false; });
+  }, 2000);
 
 })();
