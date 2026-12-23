@@ -4056,7 +4056,8 @@
   document.addEventListener('pointerdown', chatUnlock, true); document.addEventListener('keydown', chatUnlock, true);
   function chatDing() {
     if (!chatAudio || chatAudio.state !== 'running') return;
-    [[880, 0], [1320, 0.12]].forEach(function (n) { var o = chatAudio.createOscillator(), g = chatAudio.createGain(), t = chatAudio.currentTime + n[1]; o.type = 'sine'; o.frequency.value = n[0]; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); o.connect(g); g.connect(chatAudio.destination); o.start(t); o.stop(t + 0.27); });
+    // three short bright bell notes in the style of a phone alert (our own notes, not a copy of any maker's sound)
+    [[1175, 0], [932, 0.13], [1568, 0.26]].forEach(function (n) { [[1, 0.28], [2.76, 0.05]].forEach(function (part) { var o = chatAudio.createOscillator(), g = chatAudio.createGain(), t = chatAudio.currentTime + n[1]; o.type = 'sine'; o.frequency.value = n[0] * part[0]; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(part[1], t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32 / part[0] + 0.08); o.connect(g); g.connect(chatAudio.destination); o.start(t); o.stop(t + 0.45); }); });
   }
   // ---- phone notifications
   function pushCan() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
