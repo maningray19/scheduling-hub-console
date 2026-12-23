@@ -1647,12 +1647,22 @@
     var msg = h('p', { class: 'note', role: 'status' });
     function dubai(t) { return t ? new Date(Date.parse(t) + 4 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' Dubai' : ''; }
     function failed(x) { msg.textContent = x && x.code === 'reason_required' ? 'Please write a reason of at least 5 characters.' : x && x.code === 'invalid_transition' ? 'This request was already decided. The list is refreshed.' : 'It could not be saved. Please try again.'; if (x && x.code === 'invalid_transition') refreshTab(); }
+    // the reason in words: what the client already has, whether that still stands, and whether anything is left to decide
+    function why(r) {
+      var hd = r.holder || {}; var who = hd.owner_name || ''; var same = who && who === r.requested_by_name; var other = hd.holder_company && hd.holder_company !== r.company;
+      var out = [h('div', { text: 'Refused because this client already has an interview' + (hd.event_date ? ' on ' + hd.event_date : '') + (other ? ' with ' + hd.holder_company : '') + (same ? ', booked by the same person' : who ? ', under ' + who : '') + '.' })];
+      if (/^\s*cancel/i.test(r.record_status || '')) out.push(h('div', { text: 'That interview is now cancelled.' }));
+      if (r.booked_start) out.push(h('strong', { text: 'The client is already booked for ' + dubai(r.booked_start) + (r.status === 'pending' ? '. Nothing needs approval.' : '.') }));
+      if (r.reason && r.reason !== 'The portal refused booking this client. The advisor asks for approval to book.') out.push(h('div', { class: 'note', text: 'They wrote: ' + r.reason }));
+      return h('td', null, out);
+    }
     function actionCell(r) {
       if (r.status === 'pending') {
         var days = h('input', { type: 'number', min: '1', max: '90', value: '14', 'aria-label': 'Days the exception lasts', style: 'width:4.5em' });
         var why = h('input', { type: 'text', maxlength: '300', placeholder: 'Reason (needed to refuse)', 'aria-label': 'Reason' });
-        return h('td', null, h('div', null, h('label', { text: 'Days ' }), days), h('div', null, why),
-          h('button', { class: 'btn', type: 'button', text: 'Approve', onclick: function () { api('POST', '/ui/api/exceptions/' + r.id + '/decide', { approve: true, days: parseInt(days.value, 10) || 14, reason: why.value || undefined }).then(function () { return refreshTab(); }).then(function () { if (typeof render === 'function') render(); }).catch(failed); } }), ' ',
+        var close = r.booked_start ? h('button', { class: 'btn', type: 'button', text: 'Close, not needed', onclick: function () { api('POST', '/ui/api/exceptions/' + r.id + '/decide', { approve: false, reason: 'Not needed: this client is already booked for ' + dubai(r.booked_start) + '.' }).then(function () { return refreshTab(); }).then(function () { if (typeof render === 'function') render(); }).catch(failed); } }) : null;
+        return h('td', null, close ? h('div', null, close) : null, h('div', null, h('label', { text: 'Days ' }), days), h('div', null, why),
+          h('button', { class: close ? 'btn secondary' : 'btn', type: 'button', text: 'Approve', onclick: function () { api('POST', '/ui/api/exceptions/' + r.id + '/decide', { approve: true, days: parseInt(days.value, 10) || 14, reason: why.value || undefined }).then(function () { return refreshTab(); }).then(function () { if (typeof render === 'function') render(); }).catch(failed); } }), ' ',
           h('button', { class: 'btn secondary', type: 'button', text: 'Refuse', onclick: function () { api('POST', '/ui/api/exceptions/' + r.id + '/decide', { approve: false, reason: why.value }).then(function () { return refreshTab(); }).then(function () { if (typeof render === 'function') render(); }).catch(failed); } }));
       }
       if (r.status === 'approved') {
@@ -1664,11 +1674,9 @@
     }
     return h('div', { class: 'card' }, h('h2', { text: 'Client exceptions' }),
       h('p', { class: 'note', text: 'An advisor or counselor asked to book a client that the system refuses because the client already belongs to another advisor, counselor or company. Approve to let that one client be booked by the company that asked, until the end date you choose, or refuse. Nothing else changes, and you can stop an approval at any time.' }), msg,
-      rows.length ? h('table', null, h('thead', null, h('tr', null, ['Asked', 'By', 'Client belongs to', 'Reason given', 'Status', 'Decision'].map(function (x) { return h('th', { text: x }); }))),
+      rows.length ? h('table', null, h('thead', null, h('tr', null, ['Client', 'Asked by', 'Why it was refused', 'Asked', 'Status', 'Decision'].map(function (x) { return h('th', { text: x }); }))),
         h('tbody', null, rows.map(function (r) {
-          var hd = r.holder || {};
-          return h('tr', null, h('td', { text: dubai(r.created_at) }), h('td', null, companyBadge(r.company), ' ' + exceptionRequesterLabel(r)),
-            h('td', null, hd.holder_company ? companyBadge(hd.holder_company) : null, ' ' + (hd.owner_name || '') + (hd.event_date ? ' (' + hd.event_date + ')' : '')), h('td', { text: r.reason || '' }),
+          return h('tr', null, h('td', null, h('strong', { text: r.client_name || 'Name not recorded' })), h('td', null, companyBadge(r.company), ' ' + exceptionRequesterLabel(r)), why(r), h('td', { text: dubai(r.created_at) }),
             h('td', { text: statusText[r.status] || r.status }), actionCell(r));
         }))) : h('p', { class: 'note', text: 'No requests yet.' }));
   }
