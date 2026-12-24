@@ -1200,7 +1200,7 @@
     var m = String((x && x.message) || '').trim(); var c = (x && x.code) || ''; var st = x && x.status; var co = b && b.company ? b.company : 'The company';
     var who = b && b.company === 'RGAB' ? 'Counselor' : 'advisor';
     if (/must confirm the client details/i.test(m)) return m + ' What to do: press "Ask the ' + who + ' to confirm the details now" in the steps above and wait for the answer. If the owner already approved this send, ask the owner to record the Super Admin override first.';
-    if (/already sent/i.test(m)) return m + ' What to do: use "Resend Result" (it can use the corrected e-mail address) in "Sending schedule and company functions".';
+    if (/already sent/i.test(m)) return m + ' What to do: use the buttons in the "Result e-mail" box (it can use the corrected e-mail address).';
     if (c === 'outside_hours' || /10:00 AM to 10:00 PM/.test(m)) return m + ' What to do: try again between 10:00 AM and 10:00 PM Dubai time.';
     if (c === 'service_unavailable' || st === 503) return co + ' did not answer in time. What to do: wait one minute, press "Refresh company details", and read the History before pressing the button again (it may have worked). If it happens three times, tell the owner the interview time.';
     if (c === 'not_applicable') return m + ' What to do: do this step in the ' + co + ' Interview Workspace; the request to allow it here has been sent.';
@@ -2193,6 +2193,16 @@
       }
       fold('.card.tracking', 'Full tracking list with times', false);
       fold('.interview-workflow', 'Company workflow and guidance', false);
+      // owner, 24 Dec: resend and change of e-mail must be in plain sight, not inside the folded section. The buttons are moved, so their handlers stay.
+      var wsc = box.querySelector(':scope > .card.workspace'); var st = wsc && wsc.querySelector('.mail-status');
+      if (st) {
+        var mv = ['result_email_resend', 'correct_recipient_resend', 'change_recipient'].map(function (id) { return wsc.querySelector('[data-ws="' + id + '"]'); }).filter(Boolean);
+        var msgEl = box.querySelector('#drawermsg'); var facts = box.querySelector(':scope > dl.kv');
+        var rm = h('div', { class: 'card resultmail' }, h('h3', { text: 'Result e-mail' }), h('p', null, h('strong', { text: (st.querySelector('strong') || st).textContent })),
+          mv.length ? h('div', { class: 'actions' }, mv) : h('p', { class: 'note', text: 'Resend and change of e-mail are not offered for this interview right now.' }));
+        if (mv.length && msgEl) rm.appendChild(msgEl);
+        if (facts) box.insertBefore(rm, facts.nextSibling); else box.insertBefore(rm, wsc);
+      }
       fold('.card.workspace', 'Sending schedule and company functions', false);
     } catch (e) { /* the panel stays as built */ }
     return box;
