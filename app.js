@@ -173,7 +173,7 @@
   function takeOverOpen(v) { takeOverSet(v); window.location.reload(); }
   function takeOverBar() {
     var v = takeOver(); if (!v || !state.user || !state.user.taken_over_by) return null;
-    return h('div', { class: 'banner', role: 'status', id: 'takeover-bar', style: 'position:sticky;top:0;z-index:60;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap' },
+    return h('div', { class: 'banner takeover', role: 'status', id: 'takeover-bar' },
       h('strong', { text: 'You have taken over ' + v.name + "'s screen. What you do here is real and is recorded with your name." }),
       h('button', { class: 'btn', type: 'button', id: 'takeover-exit', text: 'Back to my screen', onclick: function () { takeOverOpen(null); } }));
   }

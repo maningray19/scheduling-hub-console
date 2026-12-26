@@ -1067,3 +1067,7 @@ details.acct > summary::-webkit-details-marker { display: none; }
 .chatdlg .err:not(:empty) { padding: 4px 10px; background: var(--chat-bar); }
 .chatview { max-width: 96vw; max-height: 94vh; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); } .chatview img { display: block; max-width: 100%; max-height: 80vh; margin-top: 8px; }
 .chatdoc { display: block; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+
+.banner.takeover { position: sticky; top: 0; z-index: 60; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.banner.takeover { padding: 6px 10px; font-size: 13px; }
+.banner.takeover .btn { min-height: 32px; padding: 4px 12px; }
