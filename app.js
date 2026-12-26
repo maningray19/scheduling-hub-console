@@ -2241,10 +2241,11 @@
       // owner, 24 Dec: resend and change of e-mail must be in plain sight, not inside the folded section. The buttons are moved, so their handlers stay.
       var wsc = box.querySelector(':scope > .card.workspace'); var st = wsc && wsc.querySelector('.mail-status');
       if (st) {
-        var mv = ['result_email_resend', 'correct_recipient_resend', 'change_recipient'].map(function (id) { return wsc.querySelector('[data-ws="' + id + '"]'); }).filter(Boolean);
+        // owner, 26 Dec: every sending button (Send now, resend, send time, cancel, address) stays up here
+        var mv = Array.prototype.filter.call(wsc.querySelectorAll('#send-queued-now, [data-ws]'), function (x) { return x.id === 'send-queued-now' || /result|email|recipient|requeue|send/.test(x.getAttribute('data-ws')); });
         var msgEl = box.querySelector('#drawermsg'); var facts = box.querySelector(':scope > dl.kv');
         var rm = h('div', { class: 'card resultmail' }, h('h3', { text: 'Result e-mail' }), h('p', null, h('strong', { text: (st.querySelector('strong') || st).textContent })),
-          mv.length ? h('div', { class: 'actions' }, mv) : h('p', { class: 'note', text: 'Resend and change of e-mail are not offered for this interview right now.' }));
+          mv.length ? h('div', { class: 'actions' }, mv) : h('p', { class: 'note', text: 'No send or resend option is offered by the company for this interview right now.' }));
         if (mv.length && msgEl) rm.appendChild(msgEl);
         var top = mv.length ? box.querySelector(':scope > p.nextstep') || box.querySelector(':scope > #relcard') : null;   // owner, 26 Dec: the Resend buttons sit at the top, not far down the panel
         if (top) box.insertBefore(rm, top); else if (facts) box.insertBefore(rm, facts.nextSibling); else box.insertBefore(rm, wsc);
