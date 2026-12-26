@@ -1038,12 +1038,31 @@
     var memoRole = state.user.role === 'facilitator' || state.user.role === 'approver' || state.user.role === 'interviewer';
     var waiting = (state.notices || []).filter(function (n) { return n.active && !n.acked && n.mandatory; });
     if (state.user.role === 'approver' && state.gateSnoozed && waiting.length) return h('div', { class: 'notices memo-bar', role: 'status' }, h('span', { text: waiting.length + (waiting.length === 1 ? ' notice is' : ' notices are') + ' waiting for you. ' }), h('button', { class: 'btn', type: 'button', id: 'memo-read', text: 'Read now', onclick: function () { state.gateSnoozed = false; updateNoticesUi(); } }));
-    var open = (state.notices || []).filter(function (n) { return n.active && !n.acked && (!n.mandatory || !memoRole); }); if (!open.length) return null;
-    return h('div', { class: 'notices' }, open.map(function (n) {
-      return h('div', { class: 'notice', role: 'alert' }, h('strong', { class: 'notice-t', text: n.title }), h('p', { class: 'notice-b', text: n.body }),
-        h('div', { class: 'notice-f' }, h('span', { class: 'note', text: 'From ' + (n.from || 'the owner') + ', ' + localDate(n.created_at) + ' ' + localTime(n.created_at) }),
-          h('button', { class: 'btn', type: 'button', text: 'I acknowledge', onclick: function (e) { e.target.disabled = true; api('POST', '/ui/api/notices/' + n.id + '/ack', {}).then(function () { n.acked = true; renderMain(); return loadNotices(); }).then(renderMain).catch(function () { e.target.disabled = false; }); } })));
-    }));
+    var open = (state.notices || []).filter(function (n) { return n.active && !n.acked && (!n.mandatory || !memoRole); });
+    // owner, 26 Dec: one small tidy box, never a wall of cards. The Super Admin is not asked about results the system released by itself (they stay under Notices).
+    var boss = state.user.role === 'approver';
+    if (boss) open = open.filter(function (n) { return n.title !== 'Released automatically'; });
+    if (!open.length) return null;
+    var bad = function (n) { return n.title === 'Automatic release failed'; };
+    var failed = open.filter(bad); var rest = open.filter(function (n) { return !bad(n); });
+    var row = function (n) {
+      var auto = bad(n) || n.title === 'Released automatically';
+      return h('li', { class: 'upd-row' + (bad(n) ? ' bad' : '') }, h('span', { class: 'upd-dot', 'aria-hidden': 'true' }),
+        h('div', { class: 'upd-text' }, auto ? null : h('strong', { text: n.title }), h('p', { text: n.body })),
+        h('time', { class: 'upd-time', text: localDate(n.created_at) + ' ' + localTime(n.created_at) }));
+    };
+    var clear = state.user.taken_over_by ? null : h('button', { class: 'btn secondary upd-btn', type: 'button', id: 'upd-clear', text: boss ? 'Clear' : 'Mark all as read', onclick: function (e) {
+      e.target.disabled = true;
+      open.reduce(function (p, n) { return p.then(function () { return api('POST', '/ui/api/notices/' + n.id + '/ack', {}).then(function () { n.acked = true; }); }); }, Promise.resolve())
+        .then(loadNotices).then(renderMain).catch(function () { e.target.disabled = false; });
+    } });
+    var more = rest.length ? h('button', { class: 'btn secondary upd-btn', type: 'button', id: 'upd-toggle', 'aria-expanded': String(!!state.updOpen), text: state.updOpen ? 'Hide' : 'Show ' + rest.length, onclick: function () { state.updOpen = !state.updOpen; updateNoticesUi(); } }) : null;
+    var count = [failed.length ? failed.length + (failed.length === 1 ? ' needs you' : ' need you') : '', rest.length ? rest.length + ' for information' : ''].filter(Boolean).join(' \u00b7 ');
+    return h('section', { class: 'notices upd', 'aria-label': 'Updates' },
+      h('div', { class: 'upd-head' }, h('strong', { text: 'Updates' }), h('span', { class: 'upd-count', text: count }), h('span', { class: 'upd-acts' }, more, clear)),
+      failed.length ? h('ul', { class: 'upd-list' }, failed.map(row)) : null,
+      failed.length ? h('div', { class: 'upd-foot' }, h('button', { class: 'btn upd-btn', type: 'button', text: 'Open Send results', onclick: function () { goTab('send'); } })) : null,
+      rest.length && state.updOpen ? h('ul', { class: 'upd-list' }, rest.map(row)) : null);
   }
   function noticesTab() {   // every published notice stays here, so it can always be read again
     var all = state.notices || []; var f = state.noticeFilter || ''; var list = all.filter(function (n) { return !f || (f === 'owner' ? !n.company : n.company === f); });
