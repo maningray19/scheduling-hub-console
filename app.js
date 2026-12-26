@@ -2244,6 +2244,9 @@
         // owner, 26 Dec: every sending button (Send now, resend, send time, cancel, address) stays up here
         var mv = Array.prototype.filter.call(wsc.querySelectorAll('#send-queued-now, [data-ws]'), function (x) { return x.id === 'send-queued-now' || /result|email|recipient|requeue|send/.test(x.getAttribute('data-ws')); });
         var msgEl = box.querySelector('#drawermsg'); var facts = box.querySelector(':scope > dl.kv');
+        // owner, 26 Dec: the plain resend names the address it goes to, so it cannot be mistaken for the corrected one
+        var dt = Array.prototype.find.call(box.querySelectorAll('dl.kv dt'), function (x) { return x.textContent.trim() === 'Client e-mail'; }); var addr = dt && dt.nextElementSibling ? dt.nextElementSibling.textContent.trim() : '';
+        if (/@/.test(addr)) mv.forEach(function (x) { if (x.getAttribute('data-ws') === 'result_email_resend') x.textContent = 'Resend to ' + addr; });
         var rm = h('div', { class: 'card resultmail' }, h('h3', { text: 'Result e-mail' }), h('p', null, h('strong', { text: (st.querySelector('strong') || st).textContent })),
           mv.length ? h('div', { class: 'actions' }, mv) : h('p', { class: 'note', text: 'No send or resend option is offered by the company for this interview right now.' }));
         if (mv.length && msgEl) rm.appendChild(msgEl);
