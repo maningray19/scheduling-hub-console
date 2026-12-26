@@ -1030,7 +1030,7 @@
     return h('div', null, h('div', { class: 'card' }, h('h2', { text: 'Notices' }), h('p', { class: 'note', text: 'Everything published for you stays here, with a separate history for RGOS, RGAB and the owner. Your acknowledgement is recorded with the date and time.' }), seg),
       list.length ? list.map(function (n) {
         var status = n.acked ? chip('Acknowledged ' + localDate(n.my_acked_at) + ' ' + localTime(n.my_acked_at), 'ok') : chip('Not acknowledged yet', 'warn');
-        return h('details', { class: 'card notice-item', open: !n.acked }, h('summary', null, n.company ? companyBadge(n.company) : null, ' ', h('strong', { text: n.title }), ' ', status, h('span', { class: 'note', text: ' - ' + (n.from || 'the owner') + ', ' + localDate(n.created_at) + ' ' + localTime(n.created_at) })),
+        return h('details', { class: 'card notice-item', open: !n.acked }, h('summary', null, n.company && !limited() ? companyBadge(n.company) : null, ' ', h('strong', { text: n.title }), ' ', status, h('span', { class: 'note', text: ' - ' + (n.from || 'the owner') + ', ' + localDate(n.created_at) + ' ' + localTime(n.created_at) })),
           h('p', { class: 'notice-b', text: n.body }),
           !n.acked && !n.mandatory ? h('button', { class: 'btn', type: 'button', text: 'I acknowledge', onclick: function (e) { e.target.disabled = true; api('POST', '/ui/api/notices/' + n.id + '/ack', { read_to_end: true }).then(function () { return loadNotices(); }).then(renderMain).catch(function () { e.target.disabled = false; }); } }) : null);
       }) : h('p', { class: 'note', text: 'No notices here yet.' }));
@@ -1444,7 +1444,7 @@
     var singleDescription = 'From ' + (n.from || 'the owner') + ', ' + localDate(n.created_at) + ' ' + localTime(n.created_at) + '. Read this notice before continuing. Your explicit acknowledgement is recorded with the date and time.';
     var title = h('h2', { id: 'gate-title', text: n.title });
     var description = h('p', { class: 'note', id: 'gate-description', text: singleDescription });
-    var company = n.company ? h('div', { class: 'gate-company' }, companyBadge(n.company), h('span', { class: 'note', text: ' Notice from ' + n.company })) : null;
+    var company = n.company && !limited() ? h('div', { class: 'gate-company' }, companyBadge(n.company), h('span', { class: 'note', text: ' Notice from ' + n.company })) : null;
     var header = h('header', { class: 'gate-header' }, h('div', { class: 'gate-eyebrow', text: 'Required notice' + (pending.length > 1 ? ' | ' + pending.length + ' awaiting acknowledgement' : '') }),
       company, title, description);
     var el = h('div', { class: 'gate', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'gate-title', 'aria-describedby': 'gate-description gate-hint', 'data-id': n.id },
