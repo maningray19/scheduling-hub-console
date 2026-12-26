@@ -1036,8 +1036,6 @@
   }
   function noticesBar() {
     var memoRole = state.user.role === 'facilitator' || state.user.role === 'approver' || state.user.role === 'interviewer';
-    var waiting = (state.notices || []).filter(function (n) { return n.active && !n.acked && n.mandatory; });
-    if (state.user.role === 'approver' && state.gateSnoozed && waiting.length) return h('div', { class: 'notices memo-bar', role: 'status' }, h('span', { text: waiting.length + (waiting.length === 1 ? ' notice is' : ' notices are') + ' waiting for you. ' }), h('button', { class: 'btn', type: 'button', id: 'memo-read', text: 'Read now', onclick: function () { state.gateSnoozed = false; updateNoticesUi(); } }));
     var open = (state.notices || []).filter(function (n) { return n.active && !n.acked && (!n.mandatory || !memoRole); });
     // owner, 26 Dec: one small tidy box, never a wall of cards. The Super Admin is not asked about results the system released by itself (they stay under Notices).
     var boss = state.user.role === 'approver';
@@ -1428,7 +1426,7 @@
   // a gated (mandatory) notice covers the screen until the person presses "Got it"
   function gateOverlay() {
     if (state.user && state.user.taken_over_by) return null;   // the person reads and acknowledges their own notices
-    var gateRole = state.user && (state.user.role === 'facilitator' || state.user.role === 'interviewer' || (state.user.role === 'approver' && !state.gateSnoozed));   // owners see the same centred memo; "Read later" lets them reach the emergency controls first
+    var gateRole = state.user && (state.user.role === 'facilitator' || state.user.role === 'interviewer');   // owner, 26 Dec: the Super Admin is never asked to acknowledge; the notices stay under Notices
     var pending = gateRole ? (state.notices || []).filter(function (x) { return x.active && x.mandatory && !x.acked; }) : [];
     var n = pending[0]; document.body.classList.toggle('gated', !!n); if (!n) return null;
     var reached = false, sending = false, initialized = false, disposed = false, reviewingAll = false;
