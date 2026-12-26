@@ -2227,7 +2227,8 @@
         var rm = h('div', { class: 'card resultmail' }, h('h3', { text: 'Result e-mail' }), h('p', null, h('strong', { text: (st.querySelector('strong') || st).textContent })),
           mv.length ? h('div', { class: 'actions' }, mv) : h('p', { class: 'note', text: 'Resend and change of e-mail are not offered for this interview right now.' }));
         if (mv.length && msgEl) rm.appendChild(msgEl);
-        if (facts) box.insertBefore(rm, facts.nextSibling); else box.insertBefore(rm, wsc);
+        var top = mv.length ? box.querySelector(':scope > p.nextstep') || box.querySelector(':scope > #relcard') : null;   // owner, 26 Dec: the Resend buttons sit at the top, not far down the panel
+        if (top) box.insertBefore(rm, top); else if (facts) box.insertBefore(rm, facts.nextSibling); else box.insertBefore(rm, wsc);
       }
       fold('.card.workspace', 'Sending schedule and company functions', false);
     } catch (e) { /* the panel stays as built */ }
@@ -2316,7 +2317,7 @@
     var tone, head, text, todo = null;
     var answered = at.result_accepted || at.result_rejected; var delivered = at.result_email_delivered || at.result_opened || answered; var bounced = at.result_email_bounced && !delivered;
     if (answered) { tone = at.result_accepted ? 'ok' : 'bad'; head = at.result_accepted ? 'The client ACCEPTED' : 'The client DECLINED'; text = 'Answered on ' + f(answered) + '. Nothing more to do here.'; }
-    else if (bounced) { tone = 'bad'; head = 'NOT DELIVERED: the e-mail bounced'; text = 'It did not reach the client (' + f(at.result_email_bounced) + ').'; todo = 'What to do: ask the ' + who + ' for the client\'s correct e-mail or WhatsApp, then use "Resend Result" in "Sending schedule and company functions" below. Tell the ' + who + ' so they call the client.'; }
+    else if (bounced) { tone = 'bad'; head = 'NOT DELIVERED: the e-mail bounced'; text = 'It did not reach the client (' + f(at.result_email_bounced) + ').'; todo = 'What to do: ask the ' + who + ' for the client\'s correct e-mail or WhatsApp, then use "Correct e-mail and resend" in the "Result e-mail" box at the top. Tell the ' + who + ' so they call the client.'; }
     else if (at.result_opened) { tone = 'warn'; head = 'Opened, no answer yet'; text = 'The client opened the result on ' + f(at.result_opened) + ' but has not accepted or declined.' + (at.result_email_sent && now - Date.parse(at.result_email_sent) > 7 * 86400000 ? ' It is more than 7 days: the ' + who + ' should call the client.' : ''); }
     else if (delivered) { tone = 'warn'; head = 'Delivered, not opened yet'; text = 'The e-mail reached the client on ' + f(at.result_email_delivered) + '. The client has not opened it.' + (now - Date.parse(at.result_email_delivered) > 2 * 86400000 ? ' It is over 2 days: ask the ' + who + ' to message the client.' : ''); }
     else if (at.result_email_sent) { tone = 'warn'; head = 'E-mail SENT, delivery not confirmed yet'; text = 'The e-mail went out on ' + f(at.result_email_sent) + '. ' + b.company + ' has not yet said whether it arrived.' + (now - Date.parse(at.result_email_sent) > 24 * 3600000 ? ' More than a day with no delivery report: tell the owner.' : ''); }
