@@ -167,6 +167,28 @@
       canPasskey ? h('div', null, help, h('div', { class: 'ivsubmit' }, code, add)) : h('p', { class: 'err', text: 'This browser cannot do this. Open the page in Chrome or Safari.' }), msg, h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } }));
     document.body.appendChild(dlg); dlg.showModal(); load();
   }
+  // owner, 26 Dec: the Super Admin takes over a staff screen. Kept for this browser tab only; the server accepts it from the Super Admin alone.
+  function takeOver() { try { return JSON.parse(window.sessionStorage.getItem('pic_view_as') || 'null'); } catch (e) { return null; } }
+  function takeOverSet(v) { try { if (v) window.sessionStorage.setItem('pic_view_as', JSON.stringify(v)); else window.sessionStorage.removeItem('pic_view_as'); } catch (e) { /* none */ } }
+  function takeOverOpen(v) { takeOverSet(v); window.location.reload(); }
+  function takeOverBar() {
+    var v = takeOver(); if (!v || !state.user || !state.user.taken_over_by) return null;
+    return h('div', { class: 'banner', role: 'status', id: 'takeover-bar', style: 'position:sticky;top:0;z-index:60;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap' },
+      h('strong', { text: 'You have taken over ' + v.name + "'s screen. What you do here is real and is recorded with your name." }),
+      h('button', { class: 'btn', type: 'button', id: 'takeover-exit', text: 'Back to my screen', onclick: function () { takeOverOpen(null); } }));
+  }
+  function takeOverDialog() {
+    var list = h('div', null, h('p', { class: 'note', text: 'Loading...' }));
+    var dlg = h('dialog', { id: 'takeover-dialog' }, h('h2', { text: 'Take over a staff screen' }), h('p', { class: 'note', text: 'You see their screen and can work on it. Their password, team chat, phone alerts, time record and "I have read this" stay theirs.' }), list,
+      h('button', { class: 'btn secondary', type: 'button', text: 'Close', onclick: function () { dlg.close(); dlg.remove(); } }));
+    document.body.appendChild(dlg); dlg.showModal();
+    api('GET', '/ui/api/staff-screens').then(function (x) {
+      list.textContent = '';
+      (x.items || []).forEach(function (u) { list.appendChild(h('div', { class: 'ivrow' }, h('strong', { text: u.name }), h('span', { class: 'note', text: ' ' + (u.role === 'interviewer' ? 'interviewer' : 'facilitator') + (u.company ? ', ' + u.company : ', both companies') }),
+        h('button', { class: 'btn secondary', type: 'button', text: 'Take over', onclick: function () { takeOverOpen({ id: u.id, name: u.name }); } }))); });
+      if (!(x.items || []).length) list.appendChild(h('p', { class: 'note', text: 'No staff screens.' }));
+    }).catch(function (e) { list.textContent = ''; list.appendChild(h('p', { class: 'err', text: (e && e.message) || 'Could not load.' })); });
+  }
   function refreshPage() { var typed = [].some.call(document.querySelectorAll('textarea'), function (t) { return !t.disabled && t.value.trim() !== ''; }); if (!typed || window.confirm('Refresh now? Anything typed and not yet saved will be lost.')) location.reload(); }
   function api(method, path, body, requestOptions) {
     var t0 = Date.now(); var failed = null;
@@ -176,6 +198,7 @@
     var opts = { method: method, credentials: base ? 'omit' : 'same-origin', headers: {} };
     if (method !== 'GET') opts.headers['x-pic-csrf'] = '1';
     if (base) { var tk = getToken(); if (tk) opts.headers.authorization = 'Bearer ' + tk; }
+    var va = typeof takeOver === 'function' ? takeOver() : null; if (va && !/\/ui\/api\/(login|logout|passkey\/login)/.test(path)) opts.headers['x-view-as'] = va.id;
     if (body !== undefined) { opts.headers['content-type'] = 'application/json'; opts.body = JSON.stringify(body); }
     var controller = new AbortController(); var expired = false;
     var externalSignal = requestOptions && requestOptions.signal;
@@ -1383,6 +1406,7 @@
   }
   // a gated (mandatory) notice covers the screen until the person presses "Got it"
   function gateOverlay() {
+    if (state.user && state.user.taken_over_by) return null;   // the person reads and acknowledges their own notices
     var gateRole = state.user && (state.user.role === 'facilitator' || state.user.role === 'interviewer' || (state.user.role === 'approver' && !state.gateSnoozed));   // owners see the same centred memo; "Read later" lets them reach the emergency controls first
     var pending = gateRole ? (state.notices || []).filter(function (x) { return x.active && x.mandatory && !x.acked; }) : [];
     var n = pending[0]; document.body.classList.toggle('gated', !!n); if (!n) return null;
@@ -3707,6 +3731,8 @@
   function acctMenu(u) {
     var item = function (id, text, fn, extra) { return h('button', { class: 'btn secondary acct-item' + (extra || ''), type: 'button', id: id, text: text, role: 'menuitem', onclick: function (ev) { var d = ev.currentTarget.closest('details'); if (d) d.open = false; fn(); } }); };
     var items = [];
+    if (u.taken_over_by) { items.push(item('takeover-back', 'Back to my screen', function () { takeOverOpen(null); }), item('reload', '\u21bb Refresh the page', refreshPage)); return h('details', { class: 'acct' }, h('summary', { class: 'btn secondary', text: '\u2630 Menu' }), h('div', { class: 'acct-panel', role: 'menu' }, items)); }
+    if (u.role === 'approver') items.push(item('takeover-btn', 'Take over a staff screen', takeOverDialog));
     if (limited()) items.push(item('pw-open', 'Change password', function () { state.changingPassword = true; render(); }));
     else items.push(item('tour-btn', 'Tour (two-minute guide)', function () { if (window.PICTour) window.PICTour.start(); }, tourSeen() ? '' : ' hint'));
     if (u.role === 'approver' || u.role === 'interviewer' || u.role === 'facilitator') items.push(item('passkey-btn', limited() ? 'Fingerprint / Face ID' : 'Passkey (fingerprint, Face ID, Windows Hello)', passkeyDialog));
@@ -3722,6 +3748,7 @@
     var tabs = limited() ? [] : TABS.filter(function (t) { if (u.company_scope) return ['today', 'send', 'calendar', 'zoom', 'notices'].indexOf(t[0]) >= 0; if (t[0] === 'send' || t[0] === 'today' || t[0] === 'zoom') return u.role === 'facilitator' || u.role === 'approver'; if (t[0] === 'work') return u.role === 'facilitator'; if (['confirmations', 'offers', 'conflicts', 'exceptions', 'duplicates', 'acceptance', 'scores', 'followups'].indexOf(t[0]) >= 0) return u.role === 'facilitator' || u.role === 'approver'; return t[0] !== 'management' || u.role === 'approver' || u.role === 'viewer'; });
     function mkTab(t) { return h('button', { role: 'tab', type: 'button', 'aria-selected': String(state.tab === t[0]), 'data-tab': t[0], text: (t[0] === 'conflicts' && state.conflictsUnread > 0) ? t[1] + ' (' + state.conflictsUnread + ')' : (t[0] === 'scores' && state.scoresWaiting > 0) ? t[1] + ' (' + state.scoresWaiting + ')' : (t[0] === 'exceptions' && state.exceptionsPending > 0) ? t[1] + ' (' + state.exceptionsPending + ')' : (t[0] === 'duplicates' && state.warnDup > 0) ? t[1] + ' (' + state.warnDup + ')' : (t[0] === 'acceptance' && state.warnAcc > 0) ? t[1] + ' (' + state.warnAcc + ')' : t[1], onclick: function () { state.tab = t[0]; state.tabPicked = true; state.fx = true; refresh(); } }); }
     return h('div', null,
+      takeOverBar(),
       frozen ? h('div', { class: 'banner', role: 'alert', text: 'EMERGENCY FREEZE ACTIVE: new bookings' + (state.controls.releases_enabled === false ? ' and result releases are' : ' are') + ' disabled. Existing appointments are unaffected.' }) : null,
       warnBar(),
       window.PIC_ENV === 'live' ? null : h('div', { class: 'synth', text: 'DEVELOPMENT BUILD - synthetic data only. Assessment templates shown are clearly marked placeholders, not approved templates.' }),
@@ -3907,7 +3934,7 @@
     }
     if (state.fx) { body.classList.add('enter'); state.fx = false; }
     var nb = noticesBar(); if (nb) m.appendChild(nb);
-    if (state.user && state.user.role === 'facilitator') m.appendChild(attCard());
+    if (state.user && state.user.role === 'facilitator' && !state.user.taken_over_by) m.appendChild(attCard());
     var rc = resumeCard(); if (rc) m.appendChild(rc);
     if (state.error) m.appendChild(h('div', { class: 'notice', role: 'alert' }, ['calendar', 'queues', 'results'].indexOf(state.tab) < 0 ? h('p', { text: state.error }) : null, h('button', { class: 'btn secondary', type: 'button', text: 'Retry loading', onclick: function () { refreshTab(); } })));
     var oldGate = document.querySelector('.gate'); if (oldGate) oldGate.remove(); var gate = gateOverlay(); if (gate) { document.body.appendChild(gate); setTimeout(gate.__check, 30); }
@@ -3967,9 +3994,10 @@
     var a = h.slice(8); try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) { /* address bar left as is */ }
     return api('POST', '/ui/api/launch', { assertion: a }).catch(function () { /* not accepted: the normal sign-in page is shown */ });
   }
+  function m_taken() { return !!(state.user && state.user.taken_over_by); }
   function init() {
     stopLive(); var session = ++liveSession;
-    return takeLaunch().then(function () { return api('GET', '/ui/api/me'); }).then(function (m) { if (session !== liveSession) return; state.user = m.user; if (state.tab === 'calendar' && !state.tabPicked && (m.user.role === 'facilitator' || m.user.role === 'approver')) state.tab = 'today'; return loadControls(); }).then(function () { if (session !== liveSession || !state.user) return; render(); startLive(true); startConflictsPoll(); startAutoTick(); return refreshTab(); }).catch(function (e) { if (session !== liveSession) return; if (e && e.status !== 401) console.error('init failed', e && e.stack || e); endSession(); render(); });
+    return takeLaunch().then(function () { return api('GET', '/ui/api/me'); }).then(function (m) { if (session !== liveSession) return; state.user = m.user; if (m.user.taken_over_by) iv.guideShown = true; if (state.tab === 'calendar' && !state.tabPicked && (m.user.role === 'facilitator' || m.user.role === 'approver')) state.tab = 'today'; return loadControls(); }).then(function () { if (session !== liveSession || !state.user) return; render(); startLive(true); startConflictsPoll(); if (!m_taken()) startAutoTick(); return refreshTab(); }).catch(function (e) { if (session !== liveSession) return; if (e && e.status !== 401) console.error('init failed', e && e.stack || e); if (takeOver() && e && e.status !== 401) { takeOverOpen(null); return; } takeOverSet(null); endSession(); render(); });
   }
   document.addEventListener('keydown', function (e) {
     if (!state.user || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains('touring') || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '') || document.querySelector('dialog[open]')) return;
